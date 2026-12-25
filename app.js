@@ -1,4 +1,4 @@
-const API_URL = 'PASTE_WEB_APP_URL_HERE';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwZqDvh-4YRdVkYFFoEPqkwRcTyCwT_CXE8eZERnFKyuf6BOprb2QdNMlPRCBFISF0X/exec';
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
 const POLL_MS = 60000;
 

@@ -13,12 +13,7 @@
             <p class="subtitle">Robot Task Management</p>
         </header>
 
-        <div class="subteam-selector">
-            <button class="subteam-btn active" data-subteam="mechanical">Mechanical</button>
-            <button class="subteam-btn" data-subteam="electrical">Electrical</button>
-            <button class="subteam-btn" data-subteam="programming">Programming</button>
-            <button class="subteam-btn" data-subteam="drive">Drive</button>
-        </div>
+        <div class="subteam-selector" id="subteam-tabs"></div>
 
         <div class="task-board">
             <div class="board-header">
@@ -53,6 +48,21 @@
                     <button type="submit" class="btn-primary">Add Task</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Manage Subteams Modal -->
+    <div id="subteam-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Manage Subteams</h3>
+                <button class="close-btn" id="subteam-close">&times;</button>
+            </div>
+            <div id="subteam-rows" class="subteam-rows"></div>
+            <div class="subteam-add">
+                <input type="text" id="new-subteam-name" placeholder="New subteam name">
+                <button type="button" class="btn-primary" id="add-subteam-btn">Add</button>
+            </div>
         </div>
     </div>
 

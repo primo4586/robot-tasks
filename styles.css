@@ -64,6 +64,45 @@ header h1 {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+.manage-btn {
+    background: rgba(255, 255, 255, 0.35);
+    font-size: 0.9rem;
+}
+
+.subteam-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.subteam-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.subteam-row input,
+.subteam-add input {
+    flex: 1;
+    width: auto;
+    padding: 10px;
+    border: 2px solid #e9ecef;
+    border-radius: 6px;
+    font-size: 1rem;
+}
+
+.subteam-row input:focus,
+.subteam-add input:focus {
+    outline: none;
+    border-color: #667eea;
+}
+
+.subteam-add {
+    display: flex;
+    gap: 10px;
+}
+
 .task-board {
     background: white;
     border-radius: 12px;

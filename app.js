@@ -1,4 +1,4 @@
-const SUBTEAMS = [
+const DEFAULT_SUBTEAMS = [
     { id: 'mechanical', name: 'Mechanical' },
     { id: 'electrical', name: 'Electrical' },
     { id: 'programming', name: 'Programming' },
@@ -11,9 +11,13 @@ const Store = {
     load() {
         try {
             const raw = localStorage.getItem(this.KEY);
-            if (raw) return JSON.parse(raw);
+            if (raw) {
+                const data = JSON.parse(raw);
+                if (Array.isArray(data.subteams)) return data;
+                return { subteams: DEFAULT_SUBTEAMS, tasks: data };
+            }
         } catch (e) {}
-        return {};
+        return { subteams: DEFAULT_SUBTEAMS, tasks: {} };
     },
 
     save(data) {
@@ -21,10 +25,17 @@ const Store = {
     },
 };
 
+const loaded = Store.load();
+
 const state = {
-    tasks: Store.load(),
-    activeSubteam: SUBTEAMS[0].id,
+    subteams: loaded.subteams,
+    tasks: loaded.tasks,
+    activeSubteam: loaded.subteams[0].id,
 };
+
+function newId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
 
 function tasksFor(subteamId) {
     if (!state.tasks[subteamId]) state.tasks[subteamId] = [];
@@ -32,7 +43,7 @@ function tasksFor(subteamId) {
 }
 
 function persist() {
-    Store.save(state.tasks);
+    Store.save({ subteams: state.subteams, tasks: state.tasks });
 }
 
 function formatDate(isoDate) {
@@ -47,13 +58,33 @@ function isOverdue(task) {
     return new Date(task.deadline + 'T00:00:00') < today;
 }
 
+function renderTabs() {
+    const tabs = document.getElementById('subteam-tabs');
+    tabs.innerHTML = '';
+
+    state.subteams.forEach(subteam => {
+        const btn = document.createElement('button');
+        btn.className = 'subteam-btn' + (subteam.id === state.activeSubteam ? ' active' : '');
+        btn.textContent = subteam.name;
+        btn.addEventListener('click', () => {
+            state.activeSubteam = subteam.id;
+            render();
+        });
+        tabs.appendChild(btn);
+    });
+
+    const manage = document.createElement('button');
+    manage.className = 'subteam-btn manage-btn';
+    manage.textContent = '⚙️ Manage';
+    manage.addEventListener('click', openSubteamModal);
+    tabs.appendChild(manage);
+}
+
 function render() {
-    const subteam = SUBTEAMS.find(s => s.id === state.activeSubteam);
+    const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = subteam.name + ' Tasks';
 
-    document.querySelectorAll('.subteam-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.subteam === state.activeSubteam);
-    });
+    renderTabs();
 
     const list = document.getElementById('task-list');
     const tasks = tasksFor(state.activeSubteam);
@@ -121,7 +152,7 @@ function render() {
 
 function addTask(title, deadline) {
     tasksFor(state.activeSubteam).push({
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        id: newId(),
         title,
         deadline: deadline || null,
         done: false,
@@ -173,11 +204,79 @@ function onDragEnd(e) {
     dragSourceIndex = null;
 }
 
-document.querySelectorAll('.subteam-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        state.activeSubteam = btn.dataset.subteam;
-        render();
+const subteamModal = document.getElementById('subteam-modal');
+
+function openSubteamModal() {
+    renderSubteamRows();
+    document.getElementById('new-subteam-name').value = '';
+    subteamModal.classList.add('active');
+}
+
+function closeSubteamModal() {
+    subteamModal.classList.remove('active');
+}
+
+function renderSubteamRows() {
+    const rows = document.getElementById('subteam-rows');
+    rows.innerHTML = '';
+
+    state.subteams.forEach(subteam => {
+        const row = document.createElement('div');
+        row.className = 'subteam-row';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = subteam.name;
+        input.addEventListener('change', () => {
+            const name = input.value.trim();
+            if (!name) {
+                input.value = subteam.name;
+                return;
+            }
+            subteam.name = name;
+            persist();
+            render();
+        });
+
+        const remove = document.createElement('button');
+        remove.className = 'btn-secondary';
+        remove.textContent = '🗑️';
+        remove.title = 'Delete subteam';
+        remove.addEventListener('click', () => {
+            if (state.subteams.length === 1) {
+                alert('Keep at least one subteam.');
+                return;
+            }
+            const count = tasksFor(subteam.id).length;
+            if (!confirm(`Delete "${subteam.name}" and its ${count} task${count === 1 ? '' : 's'}?`)) return;
+            state.subteams = state.subteams.filter(s => s.id !== subteam.id);
+            delete state.tasks[subteam.id];
+            if (state.activeSubteam === subteam.id) state.activeSubteam = state.subteams[0].id;
+            persist();
+            render();
+            renderSubteamRows();
+        });
+
+        row.appendChild(input);
+        row.appendChild(remove);
+        rows.appendChild(row);
     });
+}
+
+document.getElementById('subteam-close').addEventListener('click', closeSubteamModal);
+subteamModal.addEventListener('click', e => {
+    if (e.target === subteamModal) closeSubteamModal();
+});
+
+document.getElementById('add-subteam-btn').addEventListener('click', () => {
+    const input = document.getElementById('new-subteam-name');
+    const name = input.value.trim();
+    if (!name) return;
+    state.subteams.push({ id: newId(), name });
+    input.value = '';
+    persist();
+    render();
+    renderSubteamRows();
 });
 
 const modal = document.getElementById('task-modal');

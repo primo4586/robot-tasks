@@ -26,6 +26,25 @@
         </div>
     </header>
 
+    <div class="dash-stats">
+        <div class="dash-stat">
+            <span class="dash-stat-num" id="stat-active">0</span>
+            <span class="dash-stat-label">משימות פעילות</span>
+        </div>
+        <div class="dash-stat stat-overdue">
+            <span class="dash-stat-num" id="stat-overdue">0</span>
+            <span class="dash-stat-label">באיחור</span>
+        </div>
+        <div class="dash-stat stat-soon">
+            <span class="dash-stat-num" id="stat-soon">0</span>
+            <span class="dash-stat-label">יעד קרוב</span>
+        </div>
+        <div class="dash-stat stat-done">
+            <span class="dash-stat-num" id="stat-done">0</span>
+            <span class="dash-stat-label">הושלמו</span>
+        </div>
+    </div>
+
     <p id="dash-error" class="dash-error" hidden>לא הצלחנו לטעון את הלוח. מנסה שוב אוטומטית…</p>
 
     <main id="dash-columns" class="dash-grid"></main>

@@ -1,4 +1,4 @@
-const DASH_POLL_MS = 30000;
+const DASH_POLL_MS = 10000;
 
 function setUpdatedTime(date) {
     document.getElementById('dash-updated').textContent =

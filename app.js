@@ -1,5 +1,5 @@
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
-const POLL_MS = 60000;
+const POLL_MS = 10000;
 
 const DEFAULT_SUBTEAMS = [
     { id: 'mechanical', name: 'מכניקה' },

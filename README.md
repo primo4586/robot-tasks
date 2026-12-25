@@ -12,7 +12,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red
 - **Drag & Drop Reordering**: Reorder tasks by dragging them to your preferred position
 - **Shared Board**: One Google Sheet holds every task, so everyone who opens the site sees the same list
-- **Lab Dashboard**: A read-only page (`dashboard.html`) shows every subteam's tasks side by side with progress and deadline highlights. Refreshes every 30 seconds, ideal for a screen in the lab
+- **Lab Dashboard**: A read-only page (`dashboard.html`) shows every subteam's tasks side by side with progress and deadline highlights. Refreshes every 10 seconds, ideal for a screen in the lab
 - **Offline Friendly**: The last synced board is cached in the browser, and the site works per-device until sharing is configured
 
 ## Usage

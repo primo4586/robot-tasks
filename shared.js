@@ -32,3 +32,33 @@ async function apiPost(payload) {
     if (data.error) throw new Error(data.error);
     return data;
 }
+
+function normalizeRow(row) {
+    return {
+        id: String(row.id),
+        subteam_id: String(row.subteam_id),
+        title: String(row.title),
+        deadline: row.deadline ? String(row.deadline) : null,
+        done: !!row.done,
+        sort: Number(row.sort) || 0,
+    };
+}
+
+function urgencyRank(task) {
+    if (task.done) return 3;
+    if (!task.deadline) return 2;
+    if (isOverdue(task)) return 0;
+    if (isDueSoon(task)) return 1;
+    return 2;
+}
+
+function sortTasks(tasks) {
+    return tasks.slice().sort((a, b) => {
+        const rank = urgencyRank(a) - urgencyRank(b);
+        if (rank !== 0) return rank;
+        const da = a.deadline || '9999-12-31';
+        const db = b.deadline || '9999-12-31';
+        if (da !== db) return da < db ? -1 : 1;
+        return a.sort - b.sort;
+    });
+}

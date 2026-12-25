@@ -11,10 +11,10 @@
 
 var SHEETS = {
   subteams: [['id', 'name', 'sort'],
-    ['mechanical', 'Mechanical', '0'],
-    ['electrical', 'Electrical', '1'],
-    ['programming', 'Programming', '2'],
-    ['drive', 'Drive', '3']],
+    ['mechanical', 'מכניקה', '0'],
+    ['electrical', 'חשמל', '1'],
+    ['programming', 'תכנות', '2'],
+    ['drive', 'נהיגה', '3']],
   tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort']]
 };
 

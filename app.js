@@ -3,10 +3,10 @@ const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
 const POLL_MS = 60000;
 
 const DEFAULT_SUBTEAMS = [
-    { id: 'mechanical', name: 'Mechanical' },
-    { id: 'electrical', name: 'Electrical' },
-    { id: 'programming', name: 'Programming' },
-    { id: 'drive', name: 'Drive' },
+    { id: 'mechanical', name: 'מכניקה' },
+    { id: 'electrical', name: 'חשמל' },
+    { id: 'programming', name: 'תכנות' },
+    { id: 'drive', name: 'נהיגה' },
 ];
 
 const Local = {
@@ -98,14 +98,14 @@ async function commit(ops) {
     }
     pendingCommits--;
     if (failed) {
-        alert('Could not save to the shared board. Showing the last synced data.');
+        alert('לא הצלחנו לשמור בלוח המשותף. מוצג הנתון מסנכרון האחרון.');
         try { await refreshFromRemote(); } catch (e2) {}
     }
 }
 
 function formatDate(isoDate) {
     const d = new Date(isoDate + 'T00:00:00');
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return d.toLocaleDateString('he-IL', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function isOverdue(task) {
@@ -132,7 +132,7 @@ function renderTabs() {
 
     const manage = document.createElement('button');
     manage.className = 'subteam-btn manage-btn';
-    manage.textContent = '⚙️ Manage';
+    manage.textContent = '⚙️ ניהול';
     manage.addEventListener('click', openSubteamModal);
     tabs.appendChild(manage);
 }
@@ -140,7 +140,7 @@ function renderTabs() {
 function render() {
     if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
-    document.getElementById('current-subteam').textContent = subteam.name + ' Tasks';
+    document.getElementById('current-subteam').textContent = 'משימות ' + subteam.name;
 
     renderTabs();
 
@@ -148,7 +148,7 @@ function render() {
     const tasks = tasksFor(state.activeSubteam);
 
     if (tasks.length === 0) {
-        list.innerHTML = '<div class="empty-state">No tasks yet. Add one to get started!</div>';
+        list.innerHTML = '<div class="empty-state">אין משימות עדיין. הוסיפו משימה כדי להתחיל!</div>';
         return;
     }
 
@@ -180,7 +180,7 @@ function render() {
         if (task.deadline) {
             const deadline = document.createElement('div');
             deadline.className = 'task-deadline' + (isOverdue(task) ? ' overdue' : '');
-            deadline.textContent = (isOverdue(task) ? 'Overdue: ' : 'Due ') + formatDate(task.deadline);
+            deadline.textContent = (isOverdue(task) ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
             content.appendChild(deadline);
         }
 
@@ -189,12 +189,12 @@ function render() {
 
         const upBtn = document.createElement('button');
         upBtn.textContent = '▲';
-        upBtn.title = 'Move up';
+        upBtn.title = 'הזזה למעלה';
         upBtn.addEventListener('click', () => moveTask(index, -1));
 
         const downBtn = document.createElement('button');
         downBtn.textContent = '▼';
-        downBtn.title = 'Move down';
+        downBtn.title = 'הזזה למטה';
         downBtn.addEventListener('click', () => moveTask(index, 1));
 
         moveBtns.appendChild(upBtn);
@@ -205,7 +205,7 @@ function render() {
 
         const deleteBtn = document.createElement('button');
         deleteBtn.textContent = '🗑️';
-        deleteBtn.title = 'Delete task';
+        deleteBtn.title = 'מחיקת משימה';
         deleteBtn.addEventListener('click', () => deleteTask(index));
 
         actions.appendChild(deleteBtn);
@@ -248,7 +248,7 @@ function toggleTask(index) {
 
 function deleteTask(index) {
     const tasks = tasksFor(state.activeSubteam);
-    if (!confirm('Delete this task?')) return;
+    if (!confirm('למחוק את המשימה?')) return;
     const [task] = tasks.splice(index, 1);
     cacheBoard();
     render();
@@ -319,6 +319,7 @@ function renderSubteamRows() {
 
         const input = document.createElement('input');
         input.type = 'text';
+        input.dir = 'auto';
         input.value = subteam.name;
         input.addEventListener('change', () => {
             const name = input.value.trim();
@@ -338,11 +339,12 @@ function renderSubteamRows() {
         remove.title = 'Delete subteam';
         remove.addEventListener('click', () => {
             if (state.subteams.length === 1) {
-                alert('Keep at least one subteam.');
+                alert('צריך להשאיר לפחות תת-צוות אחד.');
                 return;
             }
             const count = tasksFor(subteam.id).length;
-            if (!confirm(`Delete "${subteam.name}" and its ${count} task${count === 1 ? '' : 's'}?`)) return;
+            const tasksWord = count === 1 ? 'את המשימה' : `את ${count} המשימות`;
+            if (!confirm(`למחוק את "${subteam.name}" ו${tasksWord} שלה?`)) return;
             state.subteams = state.subteams.filter(s => s.id !== subteam.id);
             const removedTasks = tasksFor(subteam.id);
             delete state.tasks[subteam.id];

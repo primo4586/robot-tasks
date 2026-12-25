@@ -6,6 +6,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 
 - **Subteam Lists**: Separate task list per subteam (Mechanical, Electrical, Programming, and Drive by default)
 - **Configurable Subteams**: Add, rename, or delete subteams with the ⚙️ Manage button
+- **Hebrew First**: RTL interface in Hebrew with Heebo font, and bidi handling so English task titles read correctly inside Hebrew lines
 - **Easy Task Management**: Add tasks with optional deadlines
 - **Task Completion**: Mark tasks as done with a simple checkbox
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red

@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FRC 4586 Primo - Robot Task Management</title>
+    <title>FRC 4586 Primo · ניהול משימות הרובוט</title>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="apple-touch-icon" href="logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,16 +16,16 @@
         <header>
             <img class="logo" src="logo.png" alt="FRC 4586 Primo logo">
             <h1>FRC 4586 Primo</h1>
-            <p class="subtitle">Robot Task Management</p>
-            <p id="setup-note" class="setup-note" hidden>Sharing is not configured yet, so tasks stay on this device.</p>
+            <p class="subtitle">ניהול משימות הרובוט</p>
+            <p id="setup-note" class="setup-note" hidden>השיתוף עדיין לא הוגדר, לכן המשימות נשמרות במכשיר הזה.</p>
         </header>
 
         <div class="subteam-selector" id="subteam-tabs"></div>
 
         <div class="task-board">
             <div class="board-header">
-                <h2 id="current-subteam">Mechanical Tasks</h2>
-                <button id="add-task-btn" class="btn-primary">+ Add Task</button>
+                <h2 id="current-subteam">משימות מכניקה</h2>
+                <button id="add-task-btn" class="btn-primary">+ הוספת משימה</button>
             </div>
 
             <div id="task-list" class="task-list">
@@ -35,21 +38,21 @@
     <div id="task-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>New Task</h3>
+                <h3>משימה חדשה</h3>
                 <button class="close-btn">&times;</button>
             </div>
             <form id="task-form">
                 <div class="form-group">
-                    <label for="task-title">Task Title</label>
-                    <input type="text" id="task-title" required placeholder="e.g., Build chassis">
+                    <label for="task-title">כותרת המשימה</label>
+                    <input type="text" id="task-title" dir="auto" required placeholder="לדוגמה: לבנות שלדה">
                 </div>
                 <div class="form-group">
-                    <label for="task-deadline">Deadline</label>
+                    <label for="task-deadline">תאריך יעד</label>
                     <input type="date" id="task-deadline">
                 </div>
                 <div class="form-actions">
-                    <button type="button" class="btn-secondary cancel-btn">Cancel</button>
-                    <button type="submit" class="btn-primary">Add Task</button>
+                    <button type="button" class="btn-secondary cancel-btn">ביטול</button>
+                    <button type="submit" class="btn-primary">הוספה</button>
                 </div>
             </form>
         </div>
@@ -59,13 +62,13 @@
     <div id="subteam-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>Manage Subteams</h3>
+                <h3>ניהול תת-צוותים</h3>
                 <button class="close-btn" id="subteam-close">&times;</button>
             </div>
             <div id="subteam-rows" class="subteam-rows"></div>
             <div class="subteam-add">
-                <input type="text" id="new-subteam-name" placeholder="New subteam name">
-                <button type="button" class="btn-primary" id="add-subteam-btn">Add</button>
+                <input type="text" id="new-subteam-name" dir="auto" placeholder="שם תת-צוות חדש">
+                <button type="button" class="btn-primary" id="add-subteam-btn">הוספה</button>
             </div>
         </div>
     </div>

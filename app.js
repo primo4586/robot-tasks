@@ -122,65 +122,79 @@ function render() {
     }
 
     list.innerHTML = '';
-    tasks.forEach((task, index) => {
-        const item = document.createElement('div');
-        item.className = 'task-item' + (task.done ? ' completed' : '');
-        item.draggable = true;
-        item.dataset.index = index;
+    const entries = tasks.map((task, index) => ({ task, index }));
+    const active = entries.filter(e => !e.task.done);
+    const done = entries.filter(e => e.task.done);
 
-        const handle = document.createElement('span');
-        handle.className = 'drag-handle';
-        handle.textContent = '⠿';
+    active.forEach(e => list.appendChild(taskItem(e.task, e.index)));
 
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.className = 'task-checkbox';
-        checkbox.checked = task.done;
-        checkbox.addEventListener('change', () => toggleTask(index));
+    if (done.length > 0) {
+        const divider = document.createElement('div');
+        divider.className = 'done-divider';
+        divider.textContent = 'הושלמו';
+        list.appendChild(divider);
+        done.forEach(e => list.appendChild(taskItem(e.task, e.index)));
+    }
+}
 
-        const content = document.createElement('div');
-        content.className = 'task-content';
+function taskItem(task, index) {
+    const item = document.createElement('div');
+    item.className = 'task-item' + (task.done ? ' completed' : '');
+    item.draggable = true;
+    item.dataset.index = index;
 
-        const title = document.createElement('div');
-        title.className = 'task-title';
-        title.textContent = task.title;
-        content.appendChild(title);
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.textContent = '⠿';
 
-        if (task.deadline) {
-            const deadline = document.createElement('div');
-            deadline.className = 'task-deadline' + (isOverdue(task) ? ' overdue' : '');
-            deadline.textContent = (isOverdue(task) ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
-            content.appendChild(deadline);
-        }
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'task-checkbox';
+    checkbox.checked = task.done;
+    checkbox.addEventListener('change', () => toggleTask(index));
 
-        const actions = document.createElement('div');
-        actions.className = 'task-actions';
+    const content = document.createElement('div');
+    content.className = 'task-content';
 
-        const editBtn = document.createElement('button');
-        editBtn.textContent = '✏️';
-        editBtn.title = 'עריכת משימה';
-        editBtn.addEventListener('click', () => openTaskModal(task));
+    const title = document.createElement('div');
+    title.className = 'task-title';
+    title.textContent = task.title;
+    content.appendChild(title);
 
-        const deleteBtn = document.createElement('button');
-        deleteBtn.textContent = '🗑️';
-        deleteBtn.title = 'מחיקת משימה';
-        deleteBtn.addEventListener('click', () => deleteTask(index));
+    if (task.deadline) {
+        const deadline = document.createElement('div');
+        deadline.className = 'task-deadline' + (isOverdue(task) ? ' overdue' : '');
+        deadline.textContent = (isOverdue(task) ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
+        content.appendChild(deadline);
+    }
 
-        actions.appendChild(editBtn);
-        actions.appendChild(deleteBtn);
+    const actions = document.createElement('div');
+    actions.className = 'task-actions';
 
-        item.appendChild(handle);
-        item.appendChild(checkbox);
-        item.appendChild(content);
-        item.appendChild(actions);
+    const editBtn = document.createElement('button');
+    editBtn.textContent = '✏️';
+    editBtn.title = 'עריכת משימה';
+    editBtn.addEventListener('click', () => openTaskModal(task));
 
-        item.addEventListener('dragstart', onDragStart);
-        item.addEventListener('dragover', onDragOver);
-        item.addEventListener('drop', onDrop);
-        item.addEventListener('dragend', onDragEnd);
+    const deleteBtn = document.createElement('button');
+    deleteBtn.textContent = '🗑️';
+    deleteBtn.title = 'מחיקת משימה';
+    deleteBtn.addEventListener('click', () => deleteTask(index));
 
-        list.appendChild(item);
-    });
+    actions.appendChild(editBtn);
+    actions.appendChild(deleteBtn);
+
+    item.appendChild(handle);
+    item.appendChild(checkbox);
+    item.appendChild(content);
+    item.appendChild(actions);
+
+    item.addEventListener('dragstart', onDragStart);
+    item.addEventListener('dragover', onDragOver);
+    item.addEventListener('drop', onDrop);
+    item.addEventListener('dragend', onDragEnd);
+
+    return item;
 }
 
 function addTask(title, deadline) {

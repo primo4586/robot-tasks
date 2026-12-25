@@ -272,6 +272,24 @@ header h1 {
     color: #9aa4b2;
 }
 
+.done-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0 8px;
+    color: #8a93a6;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.done-divider::before,
+.done-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+}
+
 .modal {
     display: none;
     position: fixed;

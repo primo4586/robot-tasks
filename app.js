@@ -172,11 +172,17 @@ function render() {
         const actions = document.createElement('div');
         actions.className = 'task-actions';
 
+        const editBtn = document.createElement('button');
+        editBtn.textContent = '✏️';
+        editBtn.title = 'עריכת משימה';
+        editBtn.addEventListener('click', () => openTaskModal(task));
+
         const deleteBtn = document.createElement('button');
         deleteBtn.textContent = '🗑️';
         deleteBtn.title = 'מחיקת משימה';
         deleteBtn.addEventListener('click', () => deleteTask(index));
 
+        actions.appendChild(editBtn);
         actions.appendChild(deleteBtn);
 
         item.appendChild(handle);
@@ -356,13 +362,23 @@ document.getElementById('add-subteam-btn').addEventListener('click', () => {
 const modal = document.getElementById('task-modal');
 const form = document.getElementById('task-form');
 
-document.getElementById('add-task-btn').addEventListener('click', () => {
+let editingTaskId = null;
+
+function openTaskModal(task) {
+    editingTaskId = task ? task.id : null;
+    document.getElementById('task-modal-title').textContent = task ? 'עריכת משימה' : 'משימה חדשה';
+    document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
+    document.getElementById('task-title').value = task ? task.title : '';
+    document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
     modal.classList.add('active');
     document.getElementById('task-title').focus();
-});
+}
+
+document.getElementById('add-task-btn').addEventListener('click', () => openTaskModal(null));
 
 function closeModal() {
     modal.classList.remove('active');
+    editingTaskId = null;
     form.reset();
 }
 
@@ -377,7 +393,18 @@ form.addEventListener('submit', e => {
     const title = document.getElementById('task-title').value.trim();
     const deadline = document.getElementById('task-deadline').value;
     if (!title) return;
-    addTask(title, deadline);
+    if (editingTaskId) {
+        const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
+        if (task) {
+            task.title = title;
+            task.deadline = deadline || null;
+            cacheBoard();
+            render();
+            commit([{ op: 'update', sheet: 'tasks', id: task.id, fields: { title, deadline: task.deadline || '' } }]);
+        }
+    } else {
+        addTask(title, deadline);
+    }
     closeModal();
 });
 

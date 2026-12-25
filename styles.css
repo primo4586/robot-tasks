@@ -260,10 +260,6 @@ header h1 {
     transform: scale(1.1);
 }
 
-.move-btns {
-    display: none;
-}
-
 .drag-handle {
     cursor: move;
     color: #9aa4b2;
@@ -472,10 +468,6 @@ header h1 {
 
     .task-item {
         cursor: default;
-    }
-
-    .move-btns {
-        display: flex;
     }
 }
 

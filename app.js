@@ -153,22 +153,6 @@ function render() {
             content.appendChild(deadline);
         }
 
-        const moveBtns = document.createElement('div');
-        moveBtns.className = 'move-btns';
-
-        const upBtn = document.createElement('button');
-        upBtn.textContent = '▲';
-        upBtn.title = 'הזזה למעלה';
-        upBtn.addEventListener('click', () => moveTask(index, -1));
-
-        const downBtn = document.createElement('button');
-        downBtn.textContent = '▼';
-        downBtn.title = 'הזזה למטה';
-        downBtn.addEventListener('click', () => moveTask(index, 1));
-
-        moveBtns.appendChild(upBtn);
-        moveBtns.appendChild(downBtn);
-
         const actions = document.createElement('div');
         actions.className = 'task-actions';
 
@@ -188,7 +172,6 @@ function render() {
         item.appendChild(handle);
         item.appendChild(checkbox);
         item.appendChild(content);
-        item.appendChild(moveBtns);
         item.appendChild(actions);
 
         item.addEventListener('dragstart', onDragStart);
@@ -242,10 +225,6 @@ function reorderTask(fromIndex, toIndex) {
     cacheBoard();
     render();
     commit(ops);
-}
-
-function moveTask(index, direction) {
-    reorderTask(index, index + direction);
 }
 
 let dragSourceIndex = null;

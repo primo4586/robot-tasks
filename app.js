@@ -1,4 +1,3 @@
-const API_URL = 'https://script.google.com/macros/s/AKfycbwZqDvh-4YRdVkYFFoEPqkwRcTyCwT_CXE8eZERnFKyuf6BOprb2QdNMlPRCBFISF0X/exec';
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
 const POLL_MS = 60000;
 
@@ -32,10 +31,6 @@ const state = {
     activeSubteam: null,
 };
 
-function newId() {
-    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-}
-
 function tasksFor(subteamId) {
     if (!state.tasks[subteamId]) state.tasks[subteamId] = [];
     return state.tasks[subteamId];
@@ -51,14 +46,6 @@ function applyBoard(subteams, tasks) {
 
 function cacheBoard() {
     Local.write({ subteams: state.subteams, tasks: state.tasks });
-}
-
-async function apiPost(payload) {
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    return data;
 }
 
 let pendingCommits = 0;
@@ -101,18 +88,6 @@ async function commit(ops) {
         alert('לא הצלחנו לשמור בלוח המשותף. מוצג הנתון מסנכרון האחרון.');
         try { await refreshFromRemote(); } catch (e2) {}
     }
-}
-
-function formatDate(isoDate) {
-    const d = new Date(isoDate + 'T00:00:00');
-    return d.toLocaleDateString('he-IL', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function isOverdue(task) {
-    if (!task.deadline || task.done) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return new Date(task.deadline + 'T00:00:00') < today;
 }
 
 function renderTabs() {

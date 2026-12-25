@@ -12,6 +12,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red
 - **Drag & Drop Reordering**: Reorder tasks by dragging them to your preferred position
 - **Shared Board**: One Google Sheet holds every task, so everyone who opens the site sees the same list
+- **Lab Dashboard**: A read-only page (`dashboard.html`) shows every subteam's tasks side by side with progress and deadline highlights. Refreshes every 30 seconds, ideal for a screen in the lab
 - **Offline Friendly**: The last synced board is cached in the browser, and the site works per-device until sharing is configured
 
 ## Usage
@@ -44,7 +45,7 @@ The site is static, so shared tasks live in a Google Sheet behind a small Google
 2. Extensions → Apps Script. Delete the starter code, paste all of `Code.gs`, save.
 3. Run the `setup` function once (approve the permissions Google asks for).
 4. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy and copy the `/exec` URL.
-5. Put that URL into `app.js` as `API_URL` and commit. Until then the site runs per-device and shows a note saying so.
+5. Put that URL into `shared.js` as `API_URL` and commit. Until then the site runs per-device and shows a note saying so.
 
 The Sheet is the source of truth. Tabs `subteams` and `tasks` can be opened and fixed by hand at any time.
 

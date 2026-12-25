@@ -10,7 +10,8 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Task Completion**: Mark tasks as done with a simple checkbox
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red
 - **Drag & Drop Reordering**: Reorder tasks by dragging them to your preferred position
-- **Persistent Storage**: Tasks are saved in your browser's localStorage
+- **Shared Board**: One Google Sheet holds every task, so everyone who opens the site sees the same list
+- **Offline Friendly**: The last synced board is cached in the browser, and the site works per-device until sharing is configured
 
 ## Usage
 
@@ -33,6 +34,18 @@ This is a static site that can be deployed to GitHub Pages:
 2. Go to Settings > Pages
 3. Select the main branch as the source
 4. Your site will be available at `https://your-username.github.io/repository-name/`
+
+## Sharing setup (one-time, ~15 min)
+
+The site is static, so shared tasks live in a Google Sheet behind a small Google Apps Script API. Do this once with the team's Google account:
+
+1. Create a Google Sheet (sheets.new) and name it, e.g. `FRC 4586 robot tasks`.
+2. Extensions → Apps Script. Delete the starter code, paste all of `Code.gs`, save.
+3. Run the `setup` function once (approve the permissions Google asks for).
+4. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy and copy the `/exec` URL.
+5. Put that URL into `app.js` as `API_URL` and commit. Until then the site runs per-device and shows a note saying so.
+
+The Sheet is the source of truth. Tabs `subteams` and `tasks` can be opened and fixed by hand at any time.
 
 ## Future Enhancements
 

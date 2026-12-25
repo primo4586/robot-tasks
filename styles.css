@@ -50,6 +50,12 @@ header h1 {
     opacity: 0.85;
 }
 
+.setup-note {
+    margin-top: 10px;
+    font-size: 0.9rem;
+    opacity: 0.75;
+}
+
 .subteam-selector {
     display: flex;
     gap: 10px;

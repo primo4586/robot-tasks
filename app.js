@@ -1,3 +1,7 @@
+const API_URL = 'PASTE_WEB_APP_URL_HERE';
+const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
+const POLL_MS = 60000;
+
 const DEFAULT_SUBTEAMS = [
     { id: 'mechanical', name: 'Mechanical' },
     { id: 'electrical', name: 'Electrical' },
@@ -5,32 +9,27 @@ const DEFAULT_SUBTEAMS = [
     { id: 'drive', name: 'Drive' },
 ];
 
-const Store = {
+const Local = {
     KEY: 'frc4586-tasks',
 
-    load() {
+    read() {
         try {
-            const raw = localStorage.getItem(this.KEY);
-            if (raw) {
-                const data = JSON.parse(raw);
-                if (Array.isArray(data.subteams)) return data;
-                return { subteams: DEFAULT_SUBTEAMS, tasks: data };
-            }
+            const data = JSON.parse(localStorage.getItem(this.KEY));
+            if (data && Array.isArray(data.subteams)) return data;
+            if (data && typeof data === 'object') return { subteams: DEFAULT_SUBTEAMS, tasks: data };
         } catch (e) {}
-        return { subteams: DEFAULT_SUBTEAMS, tasks: {} };
+        return null;
     },
 
-    save(data) {
+    write(data) {
         localStorage.setItem(this.KEY, JSON.stringify(data));
     },
 };
 
-const loaded = Store.load();
-
 const state = {
-    subteams: loaded.subteams,
-    tasks: loaded.tasks,
-    activeSubteam: loaded.subteams[0].id,
+    subteams: [],
+    tasks: {},
+    activeSubteam: null,
 };
 
 function newId() {
@@ -42,8 +41,66 @@ function tasksFor(subteamId) {
     return state.tasks[subteamId];
 }
 
-function persist() {
-    Store.save({ subteams: state.subteams, tasks: state.tasks });
+function applyBoard(subteams, tasks) {
+    state.subteams = subteams;
+    state.tasks = tasks;
+    if (!state.subteams.some(s => s.id === state.activeSubteam)) {
+        state.activeSubteam = state.subteams[0] ? state.subteams[0].id : null;
+    }
+}
+
+function cacheBoard() {
+    Local.write({ subteams: state.subteams, tasks: state.tasks });
+}
+
+async function apiPost(payload) {
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+}
+
+let pendingCommits = 0;
+
+async function refreshFromRemote() {
+    if (pendingCommits > 0) return;
+    const data = await apiPost({ action: 'board' });
+    const tasks = {};
+    (data.tasks || []).forEach(row => {
+        if (!tasks[row.subteam_id]) tasks[row.subteam_id] = [];
+        tasks[row.subteam_id].push({
+            id: String(row.id),
+            title: String(row.title),
+            deadline: row.deadline ? String(row.deadline) : null,
+            done: !!row.done,
+            sort: Number(row.sort) || 0,
+        });
+    });
+    Object.values(tasks).forEach(list => list.sort((a, b) => a.sort - b.sort));
+    const subteams = (data.subteams || [])
+        .slice()
+        .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+        .map(s => ({ id: String(s.id), name: String(s.name) }));
+    applyBoard(subteams, tasks);
+    cacheBoard();
+    render();
+}
+
+async function commit(ops) {
+    if (!configured) return;
+    pendingCommits++;
+    let failed = false;
+    try {
+        await apiPost({ action: 'batch', ops });
+    } catch (e) {
+        failed = true;
+    }
+    pendingCommits--;
+    if (failed) {
+        alert('Could not save to the shared board. Showing the last synced data.');
+        try { await refreshFromRemote(); } catch (e2) {}
+    }
 }
 
 function formatDate(isoDate) {
@@ -81,6 +138,7 @@ function renderTabs() {
 }
 
 function render() {
+    if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = subteam.name + ' Tasks';
 
@@ -168,38 +226,51 @@ function render() {
 }
 
 function addTask(title, deadline) {
-    tasksFor(state.activeSubteam).push({
-        id: newId(),
-        title,
-        deadline: deadline || null,
-        done: false,
-    });
-    persist();
+    const tasks = tasksFor(state.activeSubteam);
+    const task = { id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length };
+    tasks.push(task);
+    cacheBoard();
     render();
+    commit([{
+        op: 'insert',
+        sheet: 'tasks',
+        row: { id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '', done: false, sort: task.sort },
+    }]);
 }
 
 function toggleTask(index) {
-    const tasks = tasksFor(state.activeSubteam);
-    tasks[index].done = !tasks[index].done;
-    persist();
+    const task = tasksFor(state.activeSubteam)[index];
+    task.done = !task.done;
+    cacheBoard();
     render();
-}
-
-function moveTask(index, direction) {
-    const tasks = tasksFor(state.activeSubteam);
-    const target = index + direction;
-    if (target < 0 || target >= tasks.length) return;
-    [tasks[index], tasks[target]] = [tasks[target], tasks[index]];
-    persist();
-    render();
+    commit([{ op: 'update', sheet: 'tasks', id: task.id, fields: { done: task.done } }]);
 }
 
 function deleteTask(index) {
     const tasks = tasksFor(state.activeSubteam);
     if (!confirm('Delete this task?')) return;
-    tasks.splice(index, 1);
-    persist();
+    const [task] = tasks.splice(index, 1);
+    cacheBoard();
     render();
+    commit([{ op: 'delete', sheet: 'tasks', id: task.id }]);
+}
+
+function reorderTask(fromIndex, toIndex) {
+    const tasks = tasksFor(state.activeSubteam);
+    if (fromIndex === toIndex || toIndex < 0 || toIndex >= tasks.length) return;
+    const [moved] = tasks.splice(fromIndex, 1);
+    tasks.splice(toIndex, 0, moved);
+    const ops = tasks
+        .map((task, i) => (task.sort === i ? null : { op: 'update', sheet: 'tasks', id: task.id, fields: { sort: i } }))
+        .filter(Boolean);
+    tasks.forEach((task, i) => { task.sort = i; });
+    cacheBoard();
+    render();
+    commit(ops);
+}
+
+function moveTask(index, direction) {
+    reorderTask(index, index + direction);
 }
 
 let dragSourceIndex = null;
@@ -216,13 +287,9 @@ function onDragOver(e) {
 function onDrop(e) {
     e.preventDefault();
     const targetIndex = Number(e.currentTarget.dataset.index);
-    if (dragSourceIndex === null || dragSourceIndex === targetIndex) return;
-
-    const tasks = tasksFor(state.activeSubteam);
-    const [moved] = tasks.splice(dragSourceIndex, 1);
-    tasks.splice(targetIndex, 0, moved);
-    persist();
-    render();
+    if (dragSourceIndex === null) return;
+    reorderTask(dragSourceIndex, targetIndex);
+    dragSourceIndex = null;
 }
 
 function onDragEnd(e) {
@@ -260,8 +327,9 @@ function renderSubteamRows() {
                 return;
             }
             subteam.name = name;
-            persist();
+            cacheBoard();
             render();
+            commit([{ op: 'update', sheet: 'subteams', id: subteam.id, fields: { name } }]);
         });
 
         const remove = document.createElement('button');
@@ -276,11 +344,16 @@ function renderSubteamRows() {
             const count = tasksFor(subteam.id).length;
             if (!confirm(`Delete "${subteam.name}" and its ${count} task${count === 1 ? '' : 's'}?`)) return;
             state.subteams = state.subteams.filter(s => s.id !== subteam.id);
+            const removedTasks = tasksFor(subteam.id);
             delete state.tasks[subteam.id];
             if (state.activeSubteam === subteam.id) state.activeSubteam = state.subteams[0].id;
-            persist();
+            cacheBoard();
             render();
             renderSubteamRows();
+            commit([
+                { op: 'delete', sheet: 'subteams', id: subteam.id },
+                ...removedTasks.map(t => ({ op: 'delete', sheet: 'tasks', id: t.id })),
+            ]);
         });
 
         row.appendChild(input);
@@ -298,11 +371,13 @@ document.getElementById('add-subteam-btn').addEventListener('click', () => {
     const input = document.getElementById('new-subteam-name');
     const name = input.value.trim();
     if (!name) return;
-    state.subteams.push({ id: newId(), name });
+    const subteam = { id: newId(), name };
+    state.subteams.push(subteam);
     input.value = '';
-    persist();
+    cacheBoard();
     render();
     renderSubteamRows();
+    commit([{ op: 'insert', sheet: 'subteams', row: { id: subteam.id, name, sort: state.subteams.length - 1 } }]);
 });
 
 const modal = document.getElementById('task-modal');
@@ -333,4 +408,37 @@ form.addEventListener('submit', e => {
     closeModal();
 });
 
-render();
+async function init() {
+    if (configured) {
+        try {
+            await refreshFromRemote();
+            return;
+        } catch (e) {}
+        const cached = Local.read();
+        if (cached) {
+            applyBoard(cached.subteams, cached.tasks);
+            render();
+            return;
+        }
+    }
+    applyBoard(DEFAULT_SUBTEAMS, {});
+    const cached = Local.read();
+    if (cached) {
+        applyBoard(cached.subteams, cached.tasks);
+    }
+    render();
+}
+
+if (!configured) {
+    document.getElementById('setup-note').hidden = false;
+}
+
+setInterval(() => {
+    if (configured && !document.hidden) refreshFromRemote().catch(() => {});
+}, POLL_MS);
+
+window.addEventListener('focus', () => {
+    if (configured) refreshFromRemote().catch(() => {});
+});
+
+init();

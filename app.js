@@ -104,12 +104,6 @@ function renderTabs() {
         });
         tabs.appendChild(btn);
     });
-
-    const manage = document.createElement('button');
-    manage.className = 'subteam-btn manage-btn';
-    manage.textContent = '⚙️ ניהול';
-    manage.addEventListener('click', openSubteamModal);
-    tabs.appendChild(manage);
 }
 
 function render() {
@@ -338,6 +332,8 @@ function renderSubteamRows() {
         rows.appendChild(row);
     });
 }
+
+document.getElementById('manage-btn').addEventListener('click', openSubteamModal);
 
 document.getElementById('subteam-close').addEventListener('click', closeSubteamModal);
 subteamModal.addEventListener('click', e => {

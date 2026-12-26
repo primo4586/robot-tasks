@@ -1,29 +1,7 @@
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
 const POLL_MS = 10000;
 
-const DEFAULT_SUBTEAMS = [
-    { id: 'mechanical', name: 'מכניקה' },
-    { id: 'electrical', name: 'חשמל' },
-    { id: 'programming', name: 'תכנות' },
-    { id: 'drive', name: 'נהיגה' },
-];
-
-const Local = {
-    KEY: 'frc4586-tasks',
-
-    read() {
-        try {
-            const data = JSON.parse(localStorage.getItem(this.KEY));
-            if (data && Array.isArray(data.subteams)) return data;
-            if (data && typeof data === 'object') return { subteams: DEFAULT_SUBTEAMS, tasks: data };
-        } catch (e) {}
-        return null;
-    },
-
-    write(data) {
-        localStorage.setItem(this.KEY, JSON.stringify(data));
-    },
-};
+const Local = createBoardCache(localStorage, 'frc4586-tasks');
 
 const state = {
     subteams: [],
@@ -110,6 +88,7 @@ function render() {
     if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = 'משימות ' + subteam.name;
+    document.getElementById('add-task-btn').disabled = false;
 
     renderTabs();
 
@@ -135,6 +114,38 @@ function render() {
         list.appendChild(divider);
         done.forEach(e => list.appendChild(taskItem(e.task, e.index)));
     }
+}
+
+function renderLoading() {
+    document.getElementById('add-task-btn').disabled = true;
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'loading-state';
+    const spinner = document.createElement('div');
+    spinner.className = 'spinner';
+    const text = document.createElement('div');
+    text.textContent = 'טוען את המשימות מהלוח המשותף…';
+    box.appendChild(spinner);
+    box.appendChild(text);
+    list.appendChild(box);
+}
+
+function renderStartupError() {
+    document.getElementById('add-task-btn').disabled = true;
+    const list = document.getElementById('task-list');
+    list.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'error-state';
+    const text = document.createElement('div');
+    text.textContent = 'לא הצלחנו לטעון את המשימות. בדקו את החיבור ונסו שוב.';
+    const retry = document.createElement('button');
+    retry.className = 'btn-primary';
+    retry.textContent = 'נסה שוב';
+    retry.addEventListener('click', () => init());
+    box.appendChild(text);
+    box.appendChild(retry);
+    list.appendChild(box);
 }
 
 function taskItem(task, index) {
@@ -402,24 +413,25 @@ form.addEventListener('submit', e => {
 });
 
 async function init() {
-    if (configured) {
-        try {
-            await refreshFromRemote();
-            return;
-        } catch (e) {}
-        const cached = Local.read();
-        if (cached) {
-            applyBoard(cached.subteams, cached.tasks);
-            render();
-            return;
-        }
-    }
-    applyBoard(DEFAULT_SUBTEAMS, {});
+    // Paint the last known board instantly; the network result only
+    // replaces it when it arrives. With no cache, show a spinner so the
+    // screen never looks like a broken empty list while loading.
     const cached = Local.read();
     if (cached) {
         applyBoard(cached.subteams, cached.tasks);
+        render();
+    } else if (configured) {
+        renderLoading();
+    } else {
+        applyBoard(DEFAULT_SUBTEAMS, {});
+        render();
     }
-    render();
+    if (!configured) return;
+    try {
+        await refreshFromRemote();
+    } catch (e) {
+        if (!cached) renderStartupError();
+    }
 }
 
 if (!configured) {

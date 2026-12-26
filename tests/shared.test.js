@@ -9,10 +9,18 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, DEFAULT_SUBTEAMS };',
         sandbox
     );
     return sandbox.__api;
+}
+
+function fakeStorage(seed) {
+    const store = new Map(seed || []);
+    return {
+        getItem: k => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, v),
+    };
 }
 
 function localISO(d) {
@@ -93,4 +101,34 @@ test('sortTasks orders overdue, soon, later, no-deadline, done last; input untou
     const order = api.sortTasks(tasks).map(t => t.id);
     assert.deepStrictEqual(order, ['over', 'soon', 'far', 'none', 'done']);
     assert.deepStrictEqual(tasks.map(t => t.id), ['done', 'none', 'far', 'soon', 'over']);
+});
+
+test('board cache round-trips subteams and tasks', () => {
+    const api = loadShared();
+    const cache = api.createBoardCache(fakeStorage(), 'k');
+    assert.strictEqual(cache.read(), null, 'empty cache reads as null');
+    cache.write({
+        subteams: [{ id: 'm', name: 'מכניקה' }],
+        tasks: { m: [{ id: '1', title: 'לבדוק', done: false, sort: 0 }] },
+    });
+    const back = cache.read();
+    assert.strictEqual(back.subteams.length, 1);
+    assert.strictEqual(back.subteams[0].name, 'מכניקה');
+    assert.strictEqual(back.tasks.m[0].title, 'לבדוק');
+});
+
+test('corrupt cache reads as null instead of throwing', () => {
+    const api = loadShared();
+    const cache = api.createBoardCache(fakeStorage([['k', '{not-json']]), 'k');
+    assert.strictEqual(cache.read(), null);
+});
+
+test('legacy plain-array cache upgrades with default subteams', () => {
+    const api = loadShared();
+    const cache = api.createBoardCache(fakeStorage([['k', JSON.stringify([{ id: '1', title: 'x' }])]]), 'k');
+    const back = cache.read();
+    assert.strictEqual(back.subteams.length, api.DEFAULT_SUBTEAMS.length);
+    assert.strictEqual(back.subteams[0].name, api.DEFAULT_SUBTEAMS[0].name);
+    assert.strictEqual(back.tasks.length, 1);
+    assert.strictEqual(back.tasks[0].title, 'x');
 });

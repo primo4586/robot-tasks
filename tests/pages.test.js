@@ -36,3 +36,27 @@ test('pure logic lives in shared.js, not duplicated in the page scripts', () => 
         assert.ok(!dash.includes(fn), fn + ' should live in shared.js only');
     }
 });
+
+test('every asset on a page shares one cache version', () => {
+    for (const f of ['index.html', 'dashboard.html']) {
+        const versions = [...read(f).matchAll(/\?v=(\d+)/g)].map(m => m[1]);
+        assert.ok(versions.length >= 3, f + ' should reference versioned assets');
+        assert.strictEqual(new Set(versions).size, 1, f + ' asset versions differ, bump them together');
+    }
+});
+
+test('pages preconnect to the Apps Script host so the first fetch starts early', () => {
+    for (const f of ['index.html', 'dashboard.html']) {
+        assert.match(read(f), /<link rel="preconnect" href="https:\/\/script\.google\.com">/);
+    }
+});
+
+test('app.js paints the cached board before the first remote fetch', () => {
+    const app = read('app.js');
+    const init = app.slice(app.indexOf('async function init'));
+    const cacheAt = init.indexOf('Local.read()');
+    const fetchAt = init.indexOf('refreshFromRemote');
+    assert.ok(cacheAt !== -1, 'init should read the board cache');
+    assert.ok(fetchAt !== -1, 'init should refresh from remote');
+    assert.ok(cacheAt < fetchAt, 'init must paint from cache before awaiting the network');
+});

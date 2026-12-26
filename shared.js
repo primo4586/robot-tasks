@@ -1,5 +1,30 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbwZqDvh-4YRdVkYFFoEPqkwRcTyCwT_CXE8eZERnFKyuf6BOprb2QdNMlPRCBFISF0X/exec';
 
+const DEFAULT_SUBTEAMS = [
+    { id: 'mechanical', name: 'מכניקה' },
+    { id: 'electrical', name: 'חשמל' },
+    { id: 'programming', name: 'תכנות' },
+    { id: 'drive', name: 'נהיגה' },
+];
+
+// Board cache so a page can paint the last known board instantly
+// instead of waiting for the slow Apps Script round trip.
+function createBoardCache(storage, key) {
+    return {
+        read() {
+            try {
+                const data = JSON.parse(storage.getItem(key));
+                if (data && Array.isArray(data.subteams)) return data;
+                if (Array.isArray(data)) return { subteams: DEFAULT_SUBTEAMS, tasks: data };
+            } catch (e) {}
+            return null;
+        },
+        write(data) {
+            storage.setItem(key, JSON.stringify(data));
+        },
+    };
+}
+
 function newId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }

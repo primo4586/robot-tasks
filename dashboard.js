@@ -1,4 +1,5 @@
 const DASH_POLL_MS = 10000;
+const RawCache = createBoardCache(localStorage, 'frc4586-board-raw');
 
 function setUpdatedTime(date) {
     document.getElementById('dash-updated').textContent =
@@ -133,6 +134,7 @@ function renderBoard(data) {
 async function loadBoard() {
     try {
         const data = await apiPost({ action: 'board' });
+        RawCache.write(data);
         renderBoard(data);
         setUpdatedTime(new Date());
         document.getElementById('dash-error').hidden = true;
@@ -140,6 +142,10 @@ async function loadBoard() {
         document.getElementById('dash-error').hidden = false;
     }
 }
+
+// Paint the last known board instantly, then refresh from the network.
+const cachedBoard = RawCache.read();
+if (cachedBoard) renderBoard(cachedBoard);
 
 loadBoard();
 

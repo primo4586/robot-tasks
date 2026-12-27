@@ -9,7 +9,7 @@ for keeping it honest are at the bottom.
 
 ## Current state (2026-12-27)
 
-- Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline).
+- Live board: 7 subteams, 9 tasks (2 done, 1 with a deadline).
 - Asset version: `v=10` on every served asset.
 - Tests: 22 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps

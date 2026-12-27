@@ -1,0 +1,135 @@
+# DESIGN.md — the design contract
+
+Every visual decision in this app is governed here, so the manage page and
+the dashboard keep feeling like one product, and the urgency hierarchy the
+team relies on never erodes. If your change conflicts with this file, change
+the change — or update this file in the same commit and say why.
+
+## The one rule: urgency leads the eye
+
+The user complained the board gave no focus point. The fix is a single
+hierarchy — `urgencyRank` in `shared.js` — applied everywhere at once:
+
+| Rank | State | Treatment |
+|---|---|---|
+| 0 | Overdue | red `#c62828` on `#fdecea`, red edge, red chip, sorts first |
+| 1 | Due soon (≤ 3 days) | orange on `#fff4e8`, orange edge, orange chip |
+| 2 | Normal / no deadline | white card, neutral edge `#8fa0c6` |
+| 3 | Done | receded: opacity, strikethrough, under the divider |
+
+One rule, three surfaces: stat colors, row tints, sort order. Never add a
+second hierarchy or a one-off color for urgency. "Due soon" means ≤ 3 days
+(`isDueSoon` in `shared.js`) — change the threshold there, not in CSS.
+
+## Design principles
+
+1. **What matters is what you see first.** Urgency order everywhere; the
+   eye's entry point (the stats strip) sits at the top of the dashboard.
+2. **Cards on a calm surface.** White task cards on light boards and
+   columns; high-contrast titles (`#1f2430`, weight 600). Tasks must never
+   fade into the background — that was a real complaint, not a style taste.
+3. **One brand, one accent.** Navy for structure, orange for action and
+   progress. Nothing else shouts.
+4. **Done recedes.** Completed work stays visible but quiet: divider,
+   reduced opacity, strikethrough. Done tasks never compete with active ones.
+5. **States tell the truth.** Loading says loading (spinner + Hebrew text,
+   primary button disabled). Failure says failure (error + retry button).
+   Empty says empty ("אין משימות"). Never show an empty list as a stand-in
+   for loading.
+
+## Palette (exact values — do not approximate)
+
+Tokens live in `:root` of `styles.css`:
+
+| Token | Value | Used for |
+|---|---|---|
+| `--navy` | `#1d3a72` | Page gradient start, headings, badges, neutral chips |
+| `--navy-deep` | `#142950` | Page gradient end |
+| `--orange` | `#f27322` | Active tab, primary buttons, progress fill, due-soon edge |
+| `--orange-deep` | `#ce621d` | Button hover, due-soon text |
+| `--ink` | `#333` | Body text |
+| `--ink-soft` | `#666` | Secondary text |
+| `--line` | `#e9ecef` | Borders, progress tracks |
+
+Fixed urgency and surface colors (already in the CSS, do not re-mix):
+overdue `#c62828` on `#fdecea` (border `#f3c1bd`); soon `#fff4e8` (border
+`#f5d7b8`); done-stat green `#2e7d32`; neutral row edge `#8fa0c6`;
+dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
+
+## Typography
+
+- **Heebo only**, from Google Fonts (400/500/600/700; the dashboard loads 800
+  for stat numbers). No second family, ever.
+- Sizes in use: page title 2.5rem (1.9rem mobile), section headings
+  1.3–1.5rem, dashboard column name 1.45rem, task title 1.1–1.15rem at
+  weight 600, meta text 0.8–0.9rem, stat number 2rem at weight 800.
+
+## Layout
+
+- **Manage page:** `.container` max-width 900px, centered. The white
+  `.task-board` card: radius 16px, padding 25px (16px on mobile), deep
+  shadow on the navy gradient.
+- **Dashboard:** max-width 1600px. Stats strip on top (flex row of white
+  cards, each with a 6px inline-start accent edge). `.dash-grid` is
+  `repeat(auto-fit, minmax(300px, 1fr))`, gap 18px (24px and min 360px
+  columns at ≥1500px). Columns: `#eef2fa`, radius 14px, 5px orange top edge.
+- **Radius scale:** 8px buttons/inputs, 10px rows, 12px modals, 14px
+  columns/stat cards, 16px main board. Pills are 999px.
+- **Shadows:** soft dark over the navy background (`rgba(0,0,0,.25–.35)`);
+  faint navy tint over white cards (`rgba(29,58,114,.08)`).
+
+## RTL and Hebrew (non-negotiable)
+
+- Both pages: `<html lang="he" dir="rtl">`; all UI copy is Hebrew.
+- Mixed-content text (task titles, subteam names, chips) gets
+  `unicode-bidi: plaintext`; user-input fields get `dir="auto"`.
+- Directional CSS uses logical properties: `border-inline-start`,
+  `margin-inline`. Never `left`/`right` for semantic edges.
+- Dates render through `formatDate` (he-IL locale), never as raw ISO strings.
+
+## Components
+
+- **Task row (manage page):** orange-accent checkbox + title/deadline +
+  actions (✏️ edit, 🗑️ delete). Completed rows: opacity .6, strikethrough,
+  moved under the divider.
+- **Dashboard task:** white card, 6px inline-start urgency edge, bold title
+  + deadline chip. Done tasks: transparent background, quiet, under divider.
+- **Stats strip:** four white cards — active (navy), overdue (red), due soon
+  (orange), done (green). Big number and label share one baseline row.
+- **Column header:** subteam name + count badge (navy pill), then a progress
+  line and a 6px progress bar (orange fill on `--line` track).
+- **Divider:** "הושלמו" between two hairlines, muted, rendered only when
+  done tasks exist. Both pages use the same pattern.
+- **Modal:** white card, radius 12px, dimmed backdrop. On ≤600px it becomes
+  a bottom sheet (full width, rounded top corners). Add and edit share one
+  modal; only the title and submit label change.
+- **Buttons:** primary = orange background, white text; secondary =
+  `#e6e9ef` background, ink text. Hover lifts 1px and deepens the color.
+  Disabled = 50% opacity, no pointer events.
+- **Empty / loading / error:** centered, muted `#9aa4b2`. Spinner: 34px ring,
+  orange top arc, 0.8s spin. Error state always includes a retry button.
+
+## Mobile (≤600px)
+
+- Body padding 12px; subteam tabs wrap two per row; primary button full width.
+- Action buttons keep generous padding (≥10px) for touch targets.
+- **No up/down arrows, ever.** Reordering is desktop drag-only; do not add
+  touch arrows back without designing a real touch gesture first.
+- Modals become bottom sheets.
+
+## Do not
+
+- Add fonts, accent colors, or urgency shades that are not in this file.
+- Let task titles sit at low contrast on any surface.
+- Use physical-direction CSS (`border-left`) for semantic edges.
+- Show done tasks above active ones, or without the divider.
+- Add settings screens, jargon, or flows aimed at adults. The user is a
+  student who should never need a manual (`AGENTS.md` rule 1).
+
+## Extending the design
+
+1. New token? Add it to `:root` in `styles.css` and to the palette table here.
+2. New component? Reuse an existing pattern (card, chip, divider, button,
+   modal) before inventing one.
+3. Any visual change: bump `?v=N`, then check both pages on desktop and a
+   ~390px phone viewport after deploy (`AGENTS.md` rule 3).

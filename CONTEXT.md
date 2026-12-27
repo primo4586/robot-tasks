@@ -1,0 +1,109 @@
+# CONTEXT.md — living context
+
+Last updated: 2026-12-27.
+
+This file is the app's shared memory: what exists now, how it is wired, and
+why the decisions were made. Read it before changing anything; update it in
+the same push as any change to architecture, behavior, or decisions. Rules
+for keeping it honest are at the bottom.
+
+## Current state (2026-12-27)
+
+- Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline).
+- Asset version: `v=8` on every served asset.
+- Tests: 20 passing (`node --test`); CI green on `main`.
+- Backend: configured. `API_URL` in `shared.js` points at the team's Apps
+  Script web app; the Sheet is live and shared.
+- Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
+  The old `ori-coval/robot-tasks` repo and its Pages URL exist only as a
+  redirect shim to the new site.
+
+## Architecture
+
+Static site. No build step, no dependencies.
+
+| File | Role |
+|---|---|
+| `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, subteam manager |
+| `dashboard.html` / `dashboard.js` | Read-only wall dashboard: stats strip + one column per subteam |
+| `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency helpers, `apiPost` |
+| `styles.css` | All styles for both pages (visual contract: `DESIGN.md`) |
+| `Code.gs` | Google Apps Script backend, pasted into the team's Sheet |
+| `tests/` | node:test suite: shared logic, backend stub, page wiring |
+| `.github/workflows/ci.yml` | Runs `node --test` on every push and PR |
+
+Data flow: a page loads → paints the cached board from localStorage
+instantly → fetches `board` from the Apps Script URL → renders and rewrites
+the cache. Both pages poll every 10 seconds. Writes go through a single
+`batch` POST (insert/update/delete ops), then re-render. First visit with no
+cache shows a spinner; a failed first fetch shows an error with retry.
+
+## Data model
+
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number) }`
+- Subteam: `{ id, name }`
+- Sheet tabs: `subteams` and `tasks`, each with a header row. `Code.gs`
+  converts stored strings to proper types on read; `normalizeRow` in
+  `shared.js` mirrors that shape on the client.
+- API: POST `{action:'board'}` reads everything; `{action:'batch', ops:[...]}`
+  writes. These two actions are the whole contract.
+
+## Decision log (newest first)
+
+- **2026-12-27 — Agent docs.** Added `AGENTS.md`, `CONTEXT.md`, `DESIGN.md`
+  so future agents inherit the rules and the design instead of re-deriving
+  them from scratch.
+- **2026-12-27 — Project skills.** Vendored ponytail + pstack skills into
+  `.agents/skills/` (mirrored to `.claude/skills/`), pinned in
+  `skills-lock.json`.
+- **2026-12-26 — Cache-first paint.** The board renders from localStorage
+  before the network answer arrives; first visit shows a spinner, a failed
+  first fetch shows an error + retry. Fixes the "few seconds of blank
+  screen" complaint. Tradeoff: the instant paint can be seconds stale.
+- **2026-12-26 — Repo moved to `primo4586`.** GitHub Pages does not redirect
+  after a transfer, so `ori-coval/robot-tasks` was repurposed as a two-file
+  redirect shim to keep old bookmarks and the lab screen working.
+- **2026-12-26 — Completed sections.** Done tasks move under a "הושלמו"
+  divider on both pages. The split happens at render time; the Sheet order
+  is never touched by it.
+- **2026-12-26 — Test suite + CI.** 20 tests guarding the failure classes
+  this project actually hit (script order, deadline math, backend ops,
+  Hebrew encoding, cache). Policy in `TESTS.md`.
+- **2026-12-26 — Versioned asset URLs.** Fixes the stale-cache bug class
+  where new HTML met old CSS. Every deploy bumps `?v=N` on all assets.
+- **2026-12-26 — Dashboard redesign.** Stats strip, urgency ordering,
+  high-contrast rows — after the user reported the board felt unorganized
+  and tasks faded into the background. The contract is now `DESIGN.md`.
+- **2026-12-26 — Mobile arrows removed.** Reordering is desktop drag-only.
+  Touch reorder is a known gap; do not re-add arrows without designing a
+  real touch gesture first.
+- **2026-12-26 — Edit reuses the add modal.** One task modal serves add and
+  edit; the task id (not the row index) anchors an edit so a poll refresh
+  mid-edit cannot retarget the wrong task.
+- **2026-12-25 — Hebrew RTL localization.** The team's language is Hebrew;
+  bidi handling added because task titles mix Hebrew and English.
+- **2026-12-25 — Google Sheet backend.** Shared board replaced per-device
+  storage. The Apps Script web app is the API; the Sheet tabs stay
+  hand-fixable by the team at any time.
+- **2026-12-25 — First version.** Per-subteam lists, optional deadlines,
+  done toggles, drag reorder.
+
+## Known limits (accepted, not bugs)
+
+- **Concurrent edits: last save wins.** No merge, no conflict prompt. Fine
+  at team scale; revisit only if it actually bites.
+- **No touch reorder.** Drag works on desktop only (see log above).
+- **No auth.** Anyone with the URL can write. Deliberate for now
+  (`AGENTS.md` rule 12); listed as a future enhancement in the README.
+- **10s poll, not push.** The dashboard can be up to 10 seconds stale.
+- **Cache paint can be briefly stale** after load; the network answer
+  replaces it. Accepted trade for instant paint.
+
+## Keeping this file honest
+
+- Update it in the same push as any change to architecture, behavior, or a
+  decision. Add a dated log entry: what changed and why, one or two lines.
+- Keep "Current state" numbers true. Asset version, test count, and
+  subteam/task counts change often — re-check them, do not trust memory.
+- Delete or correct entries that stop being true. This file describes what
+  is, not what was — except in the log.

@@ -56,3 +56,10 @@ The Sheet is the source of truth. Tabs `subteams` and `tasks` can be opened and 
 - Task assignments to specific members
 - Task categories/priorities
 - Activity history
+
+## Project docs
+
+- [`AGENTS.md`](AGENTS.md) — rules for AI agents working on this repo (start here)
+- [`CONTEXT.md`](CONTEXT.md) — living context: current state, architecture, decision log
+- [`DESIGN.md`](DESIGN.md) — the visual contract: palette, layout, RTL rules
+- [`TESTS.md`](TESTS.md) — testing policy

@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 9 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
-- Asset version: `v=13` on every served asset (live site was `v=9` before
+- Asset version: `v=14` on every served asset (live site was `v=9` before
   this deploy).
 - Tests: 28 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -58,6 +58,11 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Merge with main + editor markup restored.** Merging
+  `origin/main`'s faster-open changes resolved `index.html` from main,
+  which dropped the description/subtasks editor fields; live verification
+  caught the empty task list. Restored the editor markup on top of main's
+  font/preconnect changes and bumped assets to `v=14`.
 - **2026-12-27 — Slimmer reveal bar.** User wanted more tasks on screen:
   the bar dropped from 40px to 28px on the manage card (24px on the
   dashboard row), with a 14px/12px chevron, tighter margins and smaller

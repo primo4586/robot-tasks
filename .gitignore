@@ -1,0 +1,3 @@
+# Claude Code skill junctions — local duplicates of .agents/skills/ (see skills-lock.json).
+# A fresh clone restores them with: npx skills install
+.claude/

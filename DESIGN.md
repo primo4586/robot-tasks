@@ -98,7 +98,8 @@ dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 - **Collapsible task card:** one collapse for the whole card. A card with a
   checklist or description starts as its summary (title, deadline, done box,
   actions) plus a full-width reveal bar (`.task-expand-bar`) directly under
-  the deadline: `#e9edf5` fill, navy bold `הצג פרטים`, 20px chevron.
+  the deadline: `#e9edf5` fill, navy bold `הצג פרטים`, 14px chevron
+  (28px tall, so collapsed cards stay compact).
   Tapping the bar (or anywhere on the card except its own controls) opens
   `.task-body` below the bar — checklist then description — and the bar
   stays in place, fills navy and switches to white `הסתר פרטים` with the
@@ -123,7 +124,7 @@ dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
   A task with a description or subtasks gets the same reveal bar as the
-  manage card (34px tall, `.dash-task .task-expand-bar`) between its title
+  manage card (24px tall, `.dash-task .task-expand-bar`) between its title
   row and its details; tapping the row or the bar expands the read-only
   checklist (same panel style) and full description inline, below the bar.
   No popup. Rows without either stay inert. Everything on the dashboard is

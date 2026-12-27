@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
-- Asset version: `v=12` on every served asset (live site is still `v=9`;
+- Asset version: `v=13` on every served asset (live site is still `v=9`;
   this branch is not pushed).
 - Tests: 27 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -58,6 +58,10 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Slimmer reveal bar.** User wanted more tasks on screen:
+  the bar dropped from 40px to 28px on the manage card (24px on the
+  dashboard row), with a 14px/12px chevron, tighter margins and smaller
+  labels. Assets bumped to `v=13`.
 - **2026-12-27 — Reveal bar on both pages; dashboard expands inline.** User
   feedback: the tiny chevron was not indicative enough, and the dashboard
   detail popup was unwanted. Chosen from four explored options: a

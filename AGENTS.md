@@ -77,11 +77,9 @@ A Google Sheet behind an Apps Script web app is the single source of truth.
 
 ## Repo facts
 
-- GitHub: `primo4586/robot-tasks` (moved from `ori-coval/robot-tasks` on
-  2026-12-26; the old repo is now a two-file redirect shim only).
+- GitHub: `primo4586/robot-tasks`.
 - Live site: `https://primo4586.github.io/robot-tasks/` (dashboard at
-  `/dashboard.html`). The old `ori-coval.github.io/robot-tasks` URL still
-  works through the shim — do not delete that repo without replacing it.
+  `/dashboard.html`).
 - Deploy = push to `main`. GitHub Pages serves the files; there is no build.
 - Agent skills live in `.agents/skills/` (mirrored to `.claude/skills/` for
   Claude Code), pinned in `skills-lock.json`. Update the pin, not the folders.

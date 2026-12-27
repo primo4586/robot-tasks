@@ -15,8 +15,6 @@ for keeping it honest are at the bottom.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
-  The old `ori-coval/robot-tasks` repo and its Pages URL exist only as a
-  redirect shim to the new site.
 
 ## Architecture
 
@@ -60,9 +58,6 @@ cache shows a spinner; a failed first fetch shows an error with retry.
   before the network answer arrives; first visit shows a spinner, a failed
   first fetch shows an error + retry. Fixes the "few seconds of blank
   screen" complaint. Tradeoff: the instant paint can be seconds stale.
-- **2026-12-26 — Repo moved to `primo4586`.** GitHub Pages does not redirect
-  after a transfer, so `ori-coval/robot-tasks` was repurposed as a two-file
-  redirect shim to keep old bookmarks and the lab screen working.
 - **2026-12-26 — Completed sections.** Done tasks move under a "הושלמו"
   divider on both pages. The split happens at render time; the Sheet order
   is never touched by it.

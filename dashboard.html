@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://script.google.com">
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
     <header class="dash-header">
@@ -50,7 +50,20 @@
 
     <main id="dash-columns" class="dash-grid"></main>
 
-    <script src="shared.js?v=10"></script>
-    <script src="dashboard.js?v=10"></script>
+    <!-- Task detail: read-only description / subtasks view -->
+    <div id="task-detail" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="detail-title"></h3>
+                <button class="close-btn" id="detail-close" aria-label="סגירה">&times;</button>
+            </div>
+            <p id="detail-deadline" hidden></p>
+            <div id="detail-subtasks" class="task-subtasks" hidden></div>
+            <div id="detail-description" class="task-description" hidden></div>
+        </div>
+    </div>
+
+    <script src="shared.js?v=11"></script>
+    <script src="dashboard.js?v=11"></script>
 </body>
 </html>

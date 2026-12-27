@@ -89,18 +89,29 @@ dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
 
 ## Components
 
-- **Task row (manage page):** orange-accent checkbox + title/deadline +
-  actions (✏️ edit, 🗑️ delete). Completed rows: opacity .6, strikethrough,
-  moved under the divider.
-- **Rich task card:** checklist and description stack under the title, in
-  the order title → deadline → checklist → description. The description
-  clamps to three lines and expands on tap. A card carrying either block
-  keeps its checkbox, drag handle and actions level with the title
-  (`.task-item:has(.task-subtasks, .task-description)`); the centered
-  alignment floats them mid-list on a tall card.
-- **Subtask checklist (card):** `--ink-soft` label plus a navy `2/3` count
-  on one row, orange-accent checkboxes, done items struck through in
-  `--ink-soft`. Ticking commits through the normal write path — no modal.
+- **Task row (manage page):** orange-accent checkbox + title/deadline + a
+  title row that carries the expand chevron and the actions (✏️ edit, 🗑️
+  delete) at its inline end (`.task-head`), so nothing floats mid-card on a
+  tall task. Cards are top-aligned: done checkbox and drag handle sit level
+  with the title. Completed rows: opacity .6, strikethrough, moved under
+  the divider.
+- **Collapsible task card:** one collapse for the whole card. A card with a
+  checklist or description starts as just its summary (title, deadline,
+  done box, actions, a muted `▾` chevron beside the title) and a tap
+  anywhere on the card opens `.task-body` — checklist then description —
+  and flips the chevron to `▴`. Taps on the card's own controls (done box,
+  subtask ticks, edit, delete) never toggle it. Open state survives
+  re-renders for the session (`expandedTasks`, so the 10s poll and ticking
+  a subtask never snap it shut). Cards with neither block have no chevron
+  and stay as they are.
+- **Subtask checklist (card):** a white bordered panel (`.task-subtasks`)
+  on the `#f8f9fa` card so the checklist reads as its own block. Label and
+  navy `2/3` count side by side, orange-accent checkboxes, done items
+  struck through in `--ink-soft`. Ticking commits through the normal write
+  path — no modal.
+- **Card description (manage page):** the rendered description
+  (`.task-description`) sits under the checklist inside `.task-body`, in
+  `--ink-soft`, bullets indented on the inline start.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives
@@ -109,6 +120,10 @@ dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
   button per row, with the add button and the same count style below.
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
+  A task with a description or subtasks is tappable (`.openable`) and opens
+  the **task detail modal** — white modal, title, deadline chip, read-only
+  checklist (same panel style as the manage card) and the full description.
+  Rows without either stay inert. Everything on the dashboard is read-only.
 - **Stats strip:** four white cards — active (navy), overdue (red), due soon
   (orange), done (green). Big number and label share one baseline row.
 - **Column header:** subteam name + count badge (navy pill), then a progress

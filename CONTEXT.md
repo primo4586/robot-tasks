@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
-- Asset version: `v=10` on every served asset (live site is still `v=9`;
+- Asset version: `v=11` on every served asset (live site is still `v=9`;
   this branch is not pushed).
 - Tests: 27 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -58,6 +58,18 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Card UX pass + dashboard detail view.** User feedback on
+  the first cut: a card with subtasks or a description starts collapsed as
+  its summary row (title, deadline, chevron) and one tap anywhere on the
+  card opens both blocks together (`expandedTasks` in `app.js` keeps it
+  open across the 10s poll re-render; taps on the card's controls never
+  toggle). Subtasks sit in a white bordered panel so they stand out; the
+  edit/delete buttons moved into the title row (`.task-head`) so they no
+  longer float mid-card on tall tasks. The dashboard now opens a read-only
+  detail modal (title, deadline, checklist, full description) when a task
+  with a description or subtasks is tapped — supersedes the "dashboard
+  gets no surface" call below; it still has no editing surface. Assets
+  bumped to `v=11`.
 - **2026-12-27 — Task descriptions + subtasks.** Additive feature: a
   Markdown-subset WYSIWYG description (Bold + bullet list only, two toolbar
   buttons, paste stripped to plain text) and checklist subtasks stored as

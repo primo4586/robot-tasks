@@ -6,6 +6,20 @@ function setUpdatedTime(date) {
         'עודכן ב־' + date.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+function deadlineChip(task) {
+    if (!task.deadline) return null;
+    const chip = document.createElement('span');
+    chip.className = 'dash-chip';
+    const overdue = isOverdue(task);
+    if (overdue) {
+        chip.classList.add('chip-overdue');
+    } else if (isDueSoon(task)) {
+        chip.classList.add('chip-soon');
+    }
+    chip.textContent = (overdue ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
+    return chip;
+}
+
 function taskRow(task) {
     const row = document.createElement('div');
     row.className = 'dash-task';
@@ -15,19 +29,17 @@ function taskRow(task) {
     title.textContent = task.title;
     row.appendChild(title);
 
-    if (task.deadline) {
-        const chip = document.createElement('span');
-        chip.className = 'dash-chip';
-        const overdue = isOverdue(task);
-        if (overdue) {
-            chip.classList.add('chip-overdue');
-            row.classList.add('is-overdue');
-        } else if (isDueSoon(task)) {
-            chip.classList.add('chip-soon');
-            row.classList.add('is-soon');
-        }
-        chip.textContent = (overdue ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
+    const chip = deadlineChip(task);
+    if (chip) {
+        if (isOverdue(task)) row.classList.add('is-overdue');
+        else if (isDueSoon(task)) row.classList.add('is-soon');
         row.appendChild(chip);
+    }
+
+    if (task.description || String(task.subtasks || '').trim()) {
+        row.classList.add('openable');
+        row.title = 'לצפייה בתיאור';
+        row.addEventListener('click', () => openTaskDetail(task));
     }
 
     return row;
@@ -155,4 +167,68 @@ setInterval(() => {
 
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) loadBoard();
+});
+
+// Task detail: read-only view of deadline, subtasks and description,
+// opened by tapping a task row that has something to show.
+const detailModal = document.getElementById('task-detail');
+
+function openTaskDetail(task) {
+    document.getElementById('detail-title').textContent = task.title;
+
+    const deadline = document.getElementById('detail-deadline');
+    const chip = deadlineChip(task);
+    deadline.innerHTML = '';
+    deadline.hidden = !chip;
+    if (chip) deadline.appendChild(chip);
+
+    const subBox = document.getElementById('detail-subtasks');
+    const items = parseSubtasks(task.subtasks);
+    subBox.innerHTML = '';
+    subBox.hidden = items.length === 0;
+    if (items.length > 0) {
+        const head = document.createElement('div');
+        head.className = 'subtask-head';
+        const label = document.createElement('span');
+        label.textContent = 'תתי משימות';
+        const count = document.createElement('span');
+        count.className = 'subtask-count';
+        count.textContent = items.filter(s => s.done).length + '/' + items.length;
+        head.appendChild(label);
+        head.appendChild(count);
+        subBox.appendChild(head);
+
+        items.forEach(sub => {
+            const row = document.createElement('div');
+            row.className = 'subtask-row';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = sub.done;
+            cb.disabled = true;
+            const txt = document.createElement('span');
+            txt.textContent = sub.text;
+            if (sub.done) txt.className = 'done';
+            row.appendChild(cb);
+            row.appendChild(txt);
+            subBox.appendChild(row);
+        });
+    }
+
+    const desc = document.getElementById('detail-description');
+    desc.innerHTML = task.description ? descriptionToHtml(task.description) : '';
+    desc.hidden = !task.description;
+
+    detailModal.classList.add('active');
+}
+
+function closeTaskDetail() {
+    detailModal.classList.remove('active');
+}
+
+document.getElementById('detail-close').addEventListener('click', closeTaskDetail);
+detailModal.addEventListener('click', e => {
+    if (e.target === detailModal) closeTaskDetail();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && detailModal.classList.contains('active')) closeTaskDetail();
 });

@@ -9,6 +9,10 @@ const state = {
     activeSubteam: null,
 };
 
+// Task ids whose details the student opened. Kept outside state so the 10s
+// poll re-render (and ticking a subtask) never snaps a card shut.
+const expandedTasks = new Set();
+
 function tasksFor(subteamId) {
     if (!state.tasks[subteamId]) state.tasks[subteamId] = [];
     return state.tasks[subteamId];
@@ -168,57 +172,25 @@ function taskItem(task, index) {
     const content = document.createElement('div');
     content.className = 'task-content';
 
+    // Title row carries the edit/delete buttons and the expand chevron so
+    // they never float mid-card; all details live in one collapsible body.
+    const head = document.createElement('div');
+    head.className = 'task-head';
     const title = document.createElement('div');
     title.className = 'task-title';
     title.textContent = task.title;
-    content.appendChild(title);
-
-    if (task.deadline) {
-        const deadline = document.createElement('div');
-        deadline.className = 'task-deadline' + (isOverdue(task) ? ' overdue' : '');
-        deadline.textContent = (isOverdue(task) ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
-        content.appendChild(deadline);
-    }
+    head.appendChild(title);
 
     const subItems = parseSubtasks(task.subtasks);
-    if (subItems.length > 0) {
-        const box = document.createElement('div');
-        box.className = 'task-subtasks';
+    const hasDetail = subItems.length > 0 || !!task.description;
+    let chevron = null;
+    let body = null;
 
-        const head = document.createElement('div');
-        head.className = 'subtask-head';
-        const label = document.createElement('span');
-        label.textContent = 'תתי משימות';
-        const count = document.createElement('span');
-        count.className = 'subtask-count';
-        count.textContent = subItems.filter(s => s.done).length + '/' + subItems.length;
-        head.appendChild(label);
-        head.appendChild(count);
-        box.appendChild(head);
-
-        subItems.forEach((sub, i) => {
-            const row = document.createElement('label');
-            row.className = 'subtask-row';
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.checked = sub.done;
-            cb.addEventListener('change', () => toggleSubtask(task, i));
-            const txt = document.createElement('span');
-            txt.textContent = sub.text;
-            if (sub.done) txt.className = 'done';
-            row.appendChild(cb);
-            row.appendChild(txt);
-            box.appendChild(row);
-        });
-        content.appendChild(box);
-    }
-
-    if (task.description) {
-        const desc = document.createElement('div');
-        desc.className = 'task-description';
-        desc.innerHTML = descriptionToHtml(task.description);
-        desc.addEventListener('click', () => desc.classList.toggle('expanded'));
-        content.appendChild(desc);
+    if (hasDetail) {
+        chevron = document.createElement('span');
+        chevron.className = 'task-chevron';
+        chevron.setAttribute('aria-hidden', 'true');
+        head.appendChild(chevron);
     }
 
     const actions = document.createElement('div');
@@ -236,11 +208,81 @@ function taskItem(task, index) {
 
     actions.appendChild(editBtn);
     actions.appendChild(deleteBtn);
+    head.appendChild(actions);
+    content.appendChild(head);
+
+    if (task.deadline) {
+        const deadline = document.createElement('div');
+        deadline.className = 'task-deadline' + (isOverdue(task) ? ' overdue' : '');
+        deadline.textContent = (isOverdue(task) ? 'באיחור: ' : 'יעד: ') + formatDate(task.deadline);
+        content.appendChild(deadline);
+    }
+
+    if (hasDetail) {
+        body = document.createElement('div');
+        body.className = 'task-body';
+
+        if (subItems.length > 0) {
+            const box = document.createElement('div');
+            box.className = 'task-subtasks';
+
+            const subHead = document.createElement('div');
+            subHead.className = 'subtask-head';
+            const label = document.createElement('span');
+            label.textContent = 'תתי משימות';
+            const count = document.createElement('span');
+            count.className = 'subtask-count';
+            count.textContent = subItems.filter(s => s.done).length + '/' + subItems.length;
+            subHead.appendChild(label);
+            subHead.appendChild(count);
+            box.appendChild(subHead);
+
+            subItems.forEach((sub, i) => {
+                const row = document.createElement('label');
+                row.className = 'subtask-row';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = sub.done;
+                cb.addEventListener('change', () => toggleSubtask(task, i));
+                const txt = document.createElement('span');
+                txt.textContent = sub.text;
+                if (sub.done) txt.className = 'done';
+                row.appendChild(cb);
+                row.appendChild(txt);
+                box.appendChild(row);
+            });
+            body.appendChild(box);
+        }
+
+        if (task.description) {
+            const desc = document.createElement('div');
+            desc.className = 'task-description';
+            desc.innerHTML = descriptionToHtml(task.description);
+            body.appendChild(desc);
+        }
+
+        content.appendChild(body);
+
+        const setExpanded = open => {
+            body.hidden = !open;
+            chevron.textContent = open ? '▴' : '▾';
+            item.classList.toggle('expanded', open);
+            if (open) expandedTasks.add(task.id);
+            else expandedTasks.delete(task.id);
+        };
+        setExpanded(expandedTasks.has(task.id));
+
+        // One tap anywhere on the card opens/closes everything, except taps
+        // on its own controls (done box, subtask ticks, edit, delete).
+        item.addEventListener('click', e => {
+            if (e.target.closest('input, button, label, a')) return;
+            setExpanded(body.hidden);
+        });
+    }
 
     item.appendChild(handle);
     item.appendChild(checkbox);
     item.appendChild(content);
-    item.appendChild(actions);
 
     item.addEventListener('dragstart', onDragStart);
     item.addEventListener('dragover', onDragOver);

@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
-- Asset version: `v=11` on every served asset (live site is still `v=9`;
+- Asset version: `v=12` on every served asset (live site is still `v=9`;
   this branch is not pushed).
 - Tests: 27 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -58,6 +58,18 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Reveal bar on both pages; dashboard expands inline.** User
+  feedback: the tiny chevron was not indicative enough, and the dashboard
+  detail popup was unwanted. Chosen from four explored options: a
+  full-width reveal bar (`createExpandBar`/`setExpandBar` in `shared.js`,
+  `.task-expand-bar` in `styles.css`). Closed: `#e9edf5` bar, navy bold
+  `הצג פרטים` + chevron; open: navy bar, white `הסתר פרטים`, chevron
+  rotated. The bar sits between the summary and the body on both the manage
+  card (40px) and the dashboard row (34px), so it stays put when toggled.
+  The dashboard detail modal is removed; rows with details now expand
+  inline with the same read-only checklist + description body, and open ids
+  persist across the 10s poll in `dashExpandedTasks`. Assets bumped to
+  `v=12`.
 - **2026-12-27 — Card UX pass + dashboard detail view.** User feedback on
   the first cut: a card with subtasks or a description starts collapsed as
   its summary row (title, deadline, chevron) and one tap anywhere on the

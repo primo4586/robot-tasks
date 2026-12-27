@@ -54,7 +54,8 @@ Tokens live in `:root` of `styles.css`:
 Fixed urgency and surface colors (already in the CSS, do not re-mix):
 overdue `#c62828` on `#fdecea` (border `#f3c1bd`); soon `#fff4e8` (border
 `#f5d7b8`); done-stat green `#2e7d32`; neutral row edge `#8fa0c6`;
-dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
+dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
+`--navy`); muted/empty text `#8a93a6`, `#9aa4b2`.
 
 ## Typography
 
@@ -90,20 +91,21 @@ dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
 ## Components
 
 - **Task row (manage page):** orange-accent checkbox + title/deadline + a
-  title row that carries the expand chevron and the actions (✏️ edit, 🗑️
-  delete) at its inline end (`.task-head`), so nothing floats mid-card on a
-  tall task. Cards are top-aligned: done checkbox and drag handle sit level
-  with the title. Completed rows: opacity .6, strikethrough, moved under
-  the divider.
+  title row that carries the actions (✏️ edit, 🗑️ delete) at its inline end
+  (`.task-head`), so nothing floats mid-card on a tall task. Cards are
+  top-aligned: done checkbox and drag handle sit level with the title.
+  Completed rows: opacity .6, strikethrough, moved under the divider.
 - **Collapsible task card:** one collapse for the whole card. A card with a
-  checklist or description starts as just its summary (title, deadline,
-  done box, actions, a muted `▾` chevron beside the title) and a tap
-  anywhere on the card opens `.task-body` — checklist then description —
-  and flips the chevron to `▴`. Taps on the card's own controls (done box,
-  subtask ticks, edit, delete) never toggle it. Open state survives
-  re-renders for the session (`expandedTasks`, so the 10s poll and ticking
-  a subtask never snap it shut). Cards with neither block have no chevron
-  and stay as they are.
+  checklist or description starts as its summary (title, deadline, done box,
+  actions) plus a full-width reveal bar (`.task-expand-bar`) directly under
+  the deadline: `#e9edf5` fill, navy bold `הצג פרטים`, 20px chevron.
+  Tapping the bar (or anywhere on the card except its own controls) opens
+  `.task-body` below the bar — checklist then description — and the bar
+  stays in place, fills navy and switches to white `הסתר פרטים` with the
+  chevron rotated up. Taps on the card's own controls (done box, subtask
+  ticks, edit, delete) never toggle it. Open state survives re-renders for
+  the session (`expandedTasks`, so the 10s poll and ticking a subtask never
+  snap it shut). Cards with neither block have no bar and stay as they are.
 - **Subtask checklist (card):** a white bordered panel (`.task-subtasks`)
   on the `#f8f9fa` card so the checklist reads as its own block. Label and
   navy `2/3` count side by side, orange-accent checkboxes, done items
@@ -120,10 +122,12 @@ dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
   button per row, with the add button and the same count style below.
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
-  A task with a description or subtasks is tappable (`.openable`) and opens
-  the **task detail modal** — white modal, title, deadline chip, read-only
-  checklist (same panel style as the manage card) and the full description.
-  Rows without either stay inert. Everything on the dashboard is read-only.
+  A task with a description or subtasks gets the same reveal bar as the
+  manage card (34px tall, `.dash-task .task-expand-bar`) between its title
+  row and its details; tapping the row or the bar expands the read-only
+  checklist (same panel style) and full description inline, below the bar.
+  No popup. Rows without either stay inert. Everything on the dashboard is
+  read-only.
 - **Stats strip:** four white cards — active (navy), overdue (red), due soon
   (orange), done (green). Big number and label share one baseline row.
 - **Column header:** subteam name + count badge (navy pill), then a progress

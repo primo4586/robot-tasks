@@ -172,8 +172,8 @@ function taskItem(task, index) {
     const content = document.createElement('div');
     content.className = 'task-content';
 
-    // Title row carries the edit/delete buttons and the expand chevron so
-    // they never float mid-card; all details live in one collapsible body.
+    // Title row carries the edit/delete buttons so they never float
+    // mid-card; all details live in one collapsible body.
     const head = document.createElement('div');
     head.className = 'task-head';
     const title = document.createElement('div');
@@ -183,15 +183,7 @@ function taskItem(task, index) {
 
     const subItems = parseSubtasks(task.subtasks);
     const hasDetail = subItems.length > 0 || !!task.description;
-    let chevron = null;
     let body = null;
-
-    if (hasDetail) {
-        chevron = document.createElement('span');
-        chevron.className = 'task-chevron';
-        chevron.setAttribute('aria-hidden', 'true');
-        head.appendChild(chevron);
-    }
 
     const actions = document.createElement('div');
     actions.className = 'task-actions';
@@ -219,6 +211,11 @@ function taskItem(task, index) {
     }
 
     if (hasDetail) {
+        // The reveal bar sits between the summary and the body, so it stays
+        // in the same place whether the card is open or closed.
+        const bar = createExpandBar();
+        content.appendChild(bar);
+
         body = document.createElement('div');
         body.className = 'task-body';
 
@@ -265,15 +262,17 @@ function taskItem(task, index) {
 
         const setExpanded = open => {
             body.hidden = !open;
-            chevron.textContent = open ? '▴' : '▾';
+            setExpandBar(bar, open);
             item.classList.toggle('expanded', open);
             if (open) expandedTasks.add(task.id);
             else expandedTasks.delete(task.id);
         };
         setExpanded(expandedTasks.has(task.id));
 
-        // One tap anywhere on the card opens/closes everything, except taps
-        // on its own controls (done box, subtask ticks, edit, delete).
+        bar.addEventListener('click', () => setExpanded(body.hidden));
+
+        // One tap anywhere on the card works too, except on its own controls
+        // (done box, subtask ticks, edit, delete, the bar itself).
         item.addEventListener('click', e => {
             if (e.target.closest('input, button, label, a')) return;
             setExpanded(body.hidden);

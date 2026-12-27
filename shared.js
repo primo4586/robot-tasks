@@ -181,6 +181,37 @@ function serializeSubtasks(items) {
     return (items || []).map(it => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
 }
 
+// The one reveal/collapse bar shared by the manage card and the dashboard
+// row. A full-width button with a label and rotating chevron, so the state
+// (closed = "הצג פרטים", open = "הסתר פרטים" on navy) is impossible to miss.
+function createExpandBar() {
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = 'task-expand-bar';
+
+    const label = document.createElement('span');
+    label.className = 'expand-label';
+    bar.appendChild(label);
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('class', 'expand-chev');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M6 9.5l6 6 6-6');
+    icon.appendChild(path);
+    bar.appendChild(icon);
+
+    setExpandBar(bar, false);
+    return bar;
+}
+
+function setExpandBar(bar, open) {
+    bar.setAttribute('aria-expanded', String(open));
+    bar.querySelector('.expand-label').textContent = open ? 'הסתר פרטים' : 'הצג פרטים';
+}
+
 function urgencyRank(task) {
     if (task.done) return 3;
     if (!task.deadline) return 2;

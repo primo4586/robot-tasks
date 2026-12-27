@@ -1,6 +1,10 @@
 const DASH_POLL_MS = 10000;
 const RawCache = createBoardCache(localStorage, 'frc4586-board-raw');
 
+// Task ids the viewer opened on the wall. Kept outside the render so the
+// 10s poll re-render never snaps an open task shut.
+const dashExpandedTasks = new Set();
+
 function setUpdatedTime(date) {
     document.getElementById('dash-updated').textContent =
         'עודכן ב־' + date.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -24,22 +28,87 @@ function taskRow(task) {
     const row = document.createElement('div');
     row.className = 'dash-task';
 
+    const top = document.createElement('div');
+    top.className = 'dash-row';
+
     const title = document.createElement('span');
     title.className = 'dash-task-title';
     title.textContent = task.title;
-    row.appendChild(title);
+    top.appendChild(title);
 
     const chip = deadlineChip(task);
     if (chip) {
         if (isOverdue(task)) row.classList.add('is-overdue');
         else if (isDueSoon(task)) row.classList.add('is-soon');
-        row.appendChild(chip);
+        top.appendChild(chip);
     }
+    row.appendChild(top);
 
-    if (task.description || String(task.subtasks || '').trim()) {
+    // Same one-collapse pattern as the manage card: the reveal bar sits
+    // between the summary row and the details and works both ways.
+    const items = parseSubtasks(task.subtasks);
+    if (items.length > 0 || task.description) {
         row.classList.add('openable');
-        row.title = 'לצפייה בתיאור';
-        row.addEventListener('click', () => openTaskDetail(task));
+
+        const bar = createExpandBar();
+        row.appendChild(bar);
+
+        const body = document.createElement('div');
+        body.className = 'task-body';
+
+        if (items.length > 0) {
+            const box = document.createElement('div');
+            box.className = 'task-subtasks';
+
+            const head = document.createElement('div');
+            head.className = 'subtask-head';
+            const label = document.createElement('span');
+            label.textContent = 'תתי משימות';
+            const count = document.createElement('span');
+            count.className = 'subtask-count';
+            count.textContent = items.filter(s => s.done).length + '/' + items.length;
+            head.appendChild(label);
+            head.appendChild(count);
+            box.appendChild(head);
+
+            items.forEach(sub => {
+                const subRow = document.createElement('label');
+                subRow.className = 'subtask-row';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = sub.done;
+                cb.disabled = true;
+                const txt = document.createElement('span');
+                txt.textContent = sub.text;
+                if (sub.done) txt.className = 'done';
+                subRow.appendChild(cb);
+                subRow.appendChild(txt);
+                box.appendChild(subRow);
+            });
+            body.appendChild(box);
+        }
+
+        if (task.description) {
+            const desc = document.createElement('div');
+            desc.className = 'task-description';
+            desc.innerHTML = descriptionToHtml(task.description);
+            body.appendChild(desc);
+        }
+
+        row.appendChild(body);
+
+        const setExpanded = open => {
+            body.hidden = !open;
+            setExpandBar(bar, open);
+            row.classList.toggle('expanded', open);
+            if (open) dashExpandedTasks.add(task.id);
+            else dashExpandedTasks.delete(task.id);
+        };
+        setExpanded(dashExpandedTasks.has(task.id));
+
+        // The bar is a real button for keyboard/screen readers; its click
+        // bubbles here like a tap anywhere else on the row, so it toggles once.
+        row.addEventListener('click', () => setExpanded(body.hidden));
     }
 
     return row;
@@ -167,68 +236,4 @@ setInterval(() => {
 
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) loadBoard();
-});
-
-// Task detail: read-only view of deadline, subtasks and description,
-// opened by tapping a task row that has something to show.
-const detailModal = document.getElementById('task-detail');
-
-function openTaskDetail(task) {
-    document.getElementById('detail-title').textContent = task.title;
-
-    const deadline = document.getElementById('detail-deadline');
-    const chip = deadlineChip(task);
-    deadline.innerHTML = '';
-    deadline.hidden = !chip;
-    if (chip) deadline.appendChild(chip);
-
-    const subBox = document.getElementById('detail-subtasks');
-    const items = parseSubtasks(task.subtasks);
-    subBox.innerHTML = '';
-    subBox.hidden = items.length === 0;
-    if (items.length > 0) {
-        const head = document.createElement('div');
-        head.className = 'subtask-head';
-        const label = document.createElement('span');
-        label.textContent = 'תתי משימות';
-        const count = document.createElement('span');
-        count.className = 'subtask-count';
-        count.textContent = items.filter(s => s.done).length + '/' + items.length;
-        head.appendChild(label);
-        head.appendChild(count);
-        subBox.appendChild(head);
-
-        items.forEach(sub => {
-            const row = document.createElement('div');
-            row.className = 'subtask-row';
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.checked = sub.done;
-            cb.disabled = true;
-            const txt = document.createElement('span');
-            txt.textContent = sub.text;
-            if (sub.done) txt.className = 'done';
-            row.appendChild(cb);
-            row.appendChild(txt);
-            subBox.appendChild(row);
-        });
-    }
-
-    const desc = document.getElementById('detail-description');
-    desc.innerHTML = task.description ? descriptionToHtml(task.description) : '';
-    desc.hidden = !task.description;
-
-    detailModal.classList.add('active');
-}
-
-function closeTaskDetail() {
-    detailModal.classList.remove('active');
-}
-
-document.getElementById('detail-close').addEventListener('click', closeTaskDetail);
-detailModal.addEventListener('click', e => {
-    if (e.target === detailModal) closeTaskDetail();
-});
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && detailModal.classList.contains('active')) closeTaskDetail();
 });

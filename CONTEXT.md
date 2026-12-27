@@ -9,7 +9,7 @@ for keeping it honest are at the bottom.
 
 ## Current state (2026-12-27)
 
-- Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
+- Live board: 7 subteams, 9 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
 - Asset version: `v=13` on every served asset (live site was `v=9` before

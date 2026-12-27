@@ -95,6 +95,30 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     assert.strictEqual(sub.rows[2][1], 'חשמל');
     assert.strictEqual(sub.rows[3][1], 'תכנות');
     assert.strictEqual(sub.rows[4][1], 'נהיגה');
+    const tasks = list.find(s => s.name === 'tasks');
+    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks']);
+});
+
+test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
+    const legacy = makeSheet('tasks', [
+        ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort'],
+        ['old1', 'mechanical', 'old task', '', 'FALSE', '0'],
+    ]);
+    const api = loadBackend([legacy]);
+    post(api, {
+        action: 'batch',
+        ops: [{
+            op: 'insert', sheet: 'tasks',
+            row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one' },
+        }],
+    });
+    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks']);
+    const board = post(api, { action: 'board' });
+    const oldTask = board.tasks.find(t => t.id === 'old1');
+    assert.strictEqual(oldTask.description, undefined, 'legacy row must stay readable without the new columns');
+    const newTask = board.tasks.find(t => t.id === 'new1');
+    assert.strictEqual(newTask.description, '**bold** desc');
+    assert.strictEqual(newTask.subtasks, '- [ ] step one');
 });
 
 test('board returns rows with string booleans converted', () => {

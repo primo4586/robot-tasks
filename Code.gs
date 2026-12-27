@@ -15,7 +15,7 @@ var SHEETS = {
     ['electrical', 'חשמל', '1'],
     ['programming', 'תכנות', '2'],
     ['drive', 'נהיגה', '3']],
-  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort']]
+  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks']]
 };
 
 /** Run once from the editor: creates the tabs with headers and defaults. */

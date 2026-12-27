@@ -180,6 +180,47 @@ function taskItem(task, index) {
         content.appendChild(deadline);
     }
 
+    const subItems = parseSubtasks(task.subtasks);
+    if (subItems.length > 0) {
+        const box = document.createElement('div');
+        box.className = 'task-subtasks';
+
+        const head = document.createElement('div');
+        head.className = 'subtask-head';
+        const label = document.createElement('span');
+        label.textContent = 'תתי משימות';
+        const count = document.createElement('span');
+        count.className = 'subtask-count';
+        count.textContent = subItems.filter(s => s.done).length + '/' + subItems.length;
+        head.appendChild(label);
+        head.appendChild(count);
+        box.appendChild(head);
+
+        subItems.forEach((sub, i) => {
+            const row = document.createElement('label');
+            row.className = 'subtask-row';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = sub.done;
+            cb.addEventListener('change', () => toggleSubtask(task, i));
+            const txt = document.createElement('span');
+            txt.textContent = sub.text;
+            if (sub.done) txt.className = 'done';
+            row.appendChild(cb);
+            row.appendChild(txt);
+            box.appendChild(row);
+        });
+        content.appendChild(box);
+    }
+
+    if (task.description) {
+        const desc = document.createElement('div');
+        desc.className = 'task-description';
+        desc.innerHTML = descriptionToHtml(task.description);
+        desc.addEventListener('click', () => desc.classList.toggle('expanded'));
+        content.appendChild(desc);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'task-actions';
 
@@ -209,16 +250,22 @@ function taskItem(task, index) {
     return item;
 }
 
-function addTask(title, deadline) {
+function addTask(title, deadline, description, subtasks) {
     const tasks = tasksFor(state.activeSubteam);
-    const task = { id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length };
+    const task = {
+        id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
+        description: description || '', subtasks: subtasks || '',
+    };
     tasks.push(task);
     cacheBoard();
     render();
     commit([{
         op: 'insert',
         sheet: 'tasks',
-        row: { id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '', done: false, sort: task.sort },
+        row: {
+            id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '',
+            done: false, sort: task.sort, description: task.description, subtasks: task.subtasks,
+        },
     }]);
 }
 
@@ -228,6 +275,16 @@ function toggleTask(index) {
     cacheBoard();
     render();
     commit([{ op: 'update', sheet: 'tasks', id: task.id, fields: { done: task.done } }]);
+}
+
+function toggleSubtask(task, itemIndex) {
+    const items = parseSubtasks(task.subtasks);
+    if (!items[itemIndex]) return;
+    items[itemIndex].done = !items[itemIndex].done;
+    task.subtasks = serializeSubtasks(items);
+    cacheBoard();
+    render();
+    commit([{ op: 'update', sheet: 'tasks', id: task.id, fields: { subtasks: task.subtasks } }]);
 }
 
 function deleteTask(index) {
@@ -366,8 +423,10 @@ document.getElementById('add-subteam-btn').addEventListener('click', () => {
 
 const modal = document.getElementById('task-modal');
 const form = document.getElementById('task-form');
+const descEditor = document.getElementById('task-description');
 
 let editingTaskId = null;
+let modalSubtasks = [];
 
 function openTaskModal(task) {
     editingTaskId = task ? task.id : null;
@@ -375,6 +434,9 @@ function openTaskModal(task) {
     document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
     document.getElementById('task-title').value = task ? task.title : '';
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
+    descEditor.innerHTML = task ? descriptionToHtml(task.description) : '';
+    modalSubtasks = parseSubtasks(task ? task.subtasks : '');
+    renderModalSubtasks();
     modal.classList.add('active');
     document.getElementById('task-title').focus();
 }
@@ -385,7 +447,81 @@ function closeModal() {
     modal.classList.remove('active');
     editingTaskId = null;
     form.reset();
+    descEditor.innerHTML = '';
+    modalSubtasks = [];
 }
+
+// WYSIWYG toolbar: exactly two commands. mousedown is kept from moving focus
+// so the editor's selection survives the click.
+function toolbarCommand(command) {
+    return e => {
+        e.preventDefault();
+        if (document.activeElement !== descEditor) descEditor.focus();
+        document.execCommand(command);
+    };
+}
+document.getElementById('desc-bold').addEventListener('mousedown', toolbarCommand('bold'));
+document.getElementById('desc-list').addEventListener('mousedown', toolbarCommand('insertUnorderedList'));
+
+// Pasted content is stripped to plain text: no Word/HTML formatting carries in.
+descEditor.addEventListener('paste', e => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+});
+
+function updateSubtaskCount() {
+    const el = document.getElementById('subtask-count');
+    el.hidden = modalSubtasks.length === 0;
+    el.textContent = modalSubtasks.filter(s => s.done).length + '/' + modalSubtasks.length;
+}
+
+function renderModalSubtasks() {
+    const rows = document.getElementById('subtask-rows');
+    rows.innerHTML = '';
+    modalSubtasks.forEach((sub, i) => {
+        const row = document.createElement('div');
+        row.className = 'modal-subtask-row';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = sub.done;
+        cb.addEventListener('change', () => {
+            sub.done = cb.checked;
+            updateSubtaskCount();
+        });
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.dir = 'auto';
+        input.placeholder = 'תת-משימה';
+        input.value = sub.text;
+        input.addEventListener('input', () => { sub.text = input.value; });
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'subtask-del';
+        del.textContent = '🗑️';
+        del.title = 'מחיקת תת-משימה';
+        del.addEventListener('click', () => {
+            modalSubtasks.splice(i, 1);
+            renderModalSubtasks();
+        });
+
+        row.appendChild(cb);
+        row.appendChild(input);
+        row.appendChild(del);
+        rows.appendChild(row);
+    });
+    updateSubtaskCount();
+}
+
+document.getElementById('add-subtask-btn').addEventListener('click', () => {
+    modalSubtasks.push({ done: false, text: '' });
+    renderModalSubtasks();
+    const inputs = document.querySelectorAll('#subtask-rows input[type="text"]');
+    inputs[inputs.length - 1].focus();
+});
 
 modal.querySelector('.close-btn').addEventListener('click', closeModal);
 modal.querySelector('.cancel-btn').addEventListener('click', closeModal);
@@ -398,17 +534,24 @@ form.addEventListener('submit', e => {
     const title = document.getElementById('task-title').value.trim();
     const deadline = document.getElementById('task-deadline').value;
     if (!title) return;
+    const description = htmlToMd(descEditor.innerHTML);
+    const subtasks = serializeSubtasks(modalSubtasks.filter(s => s.text.trim()));
     if (editingTaskId) {
         const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
         if (task) {
             task.title = title;
             task.deadline = deadline || null;
+            task.description = description;
+            task.subtasks = subtasks;
             cacheBoard();
             render();
-            commit([{ op: 'update', sheet: 'tasks', id: task.id, fields: { title, deadline: task.deadline || '' } }]);
+            commit([{
+                op: 'update', sheet: 'tasks', id: task.id,
+                fields: { title, deadline: task.deadline || '', description, subtasks },
+            }]);
         }
     } else {
-        addTask(title, deadline);
+        addTask(title, deadline, description, subtasks);
     }
     closeModal();
 });

@@ -73,7 +73,112 @@ function normalizeRow(row) {
         deadline: row.deadline ? String(row.deadline) : null,
         done: !!row.done,
         sort: Number(row.sort) || 0,
+        description: row.description ? String(row.description) : '',
+        subtasks: row.subtasks ? String(row.subtasks) : '',
     };
+}
+
+// Task descriptions are stored as a small Markdown subset: **bold** inline,
+// lines starting with "- " are bullets. The converters escape all HTML first,
+// so user text can never inject markup into the page.
+
+function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function inlineHtml(escaped) {
+    return escaped.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+
+function descriptionToHtml(text) {
+    const lines = String(text == null ? '' : text).split('\n');
+    const out = [];
+    let items = null;
+    const flush = () => {
+        if (items) {
+            out.push('<ul>' + items.join('') + '</ul>');
+            items = null;
+        }
+    };
+    lines.forEach(raw => {
+        if (raw.startsWith('- ')) {
+            if (!items) items = [];
+            items.push('<li>' + inlineHtml(escapeHtml(raw.slice(2))) + '</li>');
+        } else {
+            flush();
+            const escaped = inlineHtml(escapeHtml(raw));
+            out.push('<div>' + (escaped ? escaped : '<br>') + '</div>');
+        }
+    });
+    flush();
+    return out.join('');
+}
+
+// contenteditable output is not always well-formed (bare top-level text next
+// to a list block, blocks nested inside divs), so this is a small stateful
+// tokenizer rather than a regex pipeline: every block boundary asks for a
+// newline only when the output is not already at the start of a line. That
+// single rule absorbs seams (</div><div>) and missing separators (text<div>)
+// alike, and keeps deliberate blank lines (a <br> inside an empty div).
+function htmlToMd(html) {
+    const s = String(html == null ? '' : html);
+    let out = '';
+    let atLineStart = true;
+    const pushBreak = () => {
+        if (!atLineStart) { out += '\n'; atLineStart = true; }
+    };
+    const BLOCK = /^(?:div|p|h[1-6]|blockquote|pre)$/i;
+    const INLINE = /^(?:b|strong)$/i;
+    let i = 0;
+    while (i < s.length) {
+        const lt = s.indexOf('<', i);
+        if (lt === -1) { out += s.slice(i); atLineStart = false; break; }
+        const text = s.slice(i, lt);
+        if (text) { out += text; atLineStart = false; }
+        const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(s.slice(lt));
+        if (!m) { out += '<'; atLineStart = false; i = lt + 1; continue; }
+        i = lt + m[0].length;
+        const closing = m[1] === '/';
+        const name = m[2].toLowerCase();
+        if (name === 'br') {
+            out += '\n'; atLineStart = true;
+        } else if (name === 'li') {
+            pushBreak();
+            if (!closing) { out += '- '; atLineStart = false; }
+        } else if (name === 'ul' || name === 'ol') {
+            // Pure container: the li tags carry the line structure.
+        } else if (INLINE.test(name)) {
+            out += '**';
+        } else if (BLOCK.test(name)) {
+            pushBreak();
+        } else {
+            // Unknown tag: treat as a block boundary; dedup keeps it harmless.
+            pushBreak();
+        }
+    }
+    out = out.replace(/&nbsp;/gi, ' ')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#0?39;/g, "'")
+        .replace(/&amp;/g, '&');
+    return out.split('\n').map(l => l.trim()).join('\n')
+        .replace(/^\n+|\n+$/g, '');
+}
+
+// Subtasks are stored as checklist lines: "- [ ] text" / "- [x] text".
+
+function parseSubtasks(text) {
+    const items = [];
+    String(text == null ? '' : text).split('\n').forEach(line => {
+        const m = line.match(/^- \[( |x|X)\] ?(.*)$/);
+        if (m) items.push({ done: m[1] !== ' ', text: m[2] });
+    });
+    return items;
+}
+
+function serializeSubtasks(items) {
+    return (items || []).map(it => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
 }
 
 function urgencyRank(task) {

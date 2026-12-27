@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks };',
         sandbox
     );
     return sandbox.__api;
@@ -100,6 +100,74 @@ test('normalizeRow coerces sheet strings to stable types', () => {
     assert.strictEqual(row.deadline, null);
     assert.strictEqual(row.done, true);
     assert.strictEqual(row.sort, 3);
+    // Additive fields default to empty so old cached rows stay valid.
+    assert.strictEqual(row.description, '');
+    assert.strictEqual(row.subtasks, '');
+    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a' });
+    assert.strictEqual(rich.description, '**hi**');
+    assert.strictEqual(rich.subtasks, '- [ ] a');
+});
+
+test('descriptionToHtml escapes source text first, so markup can never inject HTML', () => {
+    const api = loadShared();
+    const html = api.descriptionToHtml('<img src=x onerror=alert(1)> and <script>bad()</script>');
+    assert.ok(!/<img|<script/i.test(html), 'no raw tags may appear: ' + html);
+    assert.ok(html.includes('&lt;img'));
+    assert.ok(html.includes('&lt;script&gt;'));
+});
+
+test('description markdown subset: bold and bullets', () => {
+    const api = loadShared();
+    assert.strictEqual(api.descriptionToHtml('**bold** text'), '<div><b>bold</b> text</div>');
+    assert.strictEqual(api.descriptionToHtml('- one\n- two'), '<ul><li>one</li><li>two</li></ul>');
+    assert.strictEqual(api.descriptionToHtml('plan\n- step **now**'), '<div>plan</div><ul><li>step <b>now</b></li></ul>');
+});
+
+test('htmlToMd round-trips the markdown subset', () => {
+    const api = loadShared();
+    const samples = [
+        '**bold** and plain',
+        '- one\n- two',
+        'plan\n- step **now**\nafter',
+        'line1\n\nline3',
+        '<script>alert(1)</script>',
+        'a & b < c > d',
+        'text with **bold** and - not a bullet inline',
+        '',
+    ];
+    for (const md of samples) {
+        assert.strictEqual(api.htmlToMd(api.descriptionToHtml(md)), md, 'round trip failed for ' + JSON.stringify(md));
+    }
+});
+
+test('htmlToMd handles malformed contenteditable structures', () => {
+    const api = loadShared();
+    // Bare top-level text next to a list block: what typing a first line
+    // then Enter actually produces in the editor (caught in browser testing).
+    assert.strictEqual(api.htmlToMd('text<ul><li>a</li></ul>'), 'text\n- a');
+    assert.strictEqual(api.htmlToMd('text<div><ul><li>a</li><li>b</li></ul></div>'), 'text\n- a\n- b');
+    // A list nested inside a block, and a break inside one.
+    assert.strictEqual(api.htmlToMd('<div>a<ul><li>x</li></ul></div>'), 'a\n- x');
+    assert.strictEqual(api.htmlToMd('<div>a<br>b</div>'), 'a\nb');
+    // Adjacent blocks never produce a blank line; a deliberate blank line
+    // (empty div holding a <br>) survives.
+    assert.strictEqual(api.htmlToMd('<div>a</div><div>b</div>'), 'a\nb');
+    assert.strictEqual(api.htmlToMd('<div>a</div><div><br></div><div>b</div>'), 'a\n\nb');
+});
+
+test('subtask checklist lines parse and serialize', () => {
+    const api = loadShared();
+    // Compare via JSON: vm-sandbox objects have another realm's prototype,
+    // which deepStrictEqual rejects even when the contents match.
+    const items = api.parseSubtasks('- [ ] buy milk\n- [x] wash bot\n- [X] capital x\nnot a checklist line');
+    assert.strictEqual(JSON.stringify(items), JSON.stringify([
+        { done: false, text: 'buy milk' },
+        { done: true, text: 'wash bot' },
+        { done: true, text: 'capital x' },
+    ]));
+    assert.strictEqual(api.serializeSubtasks(items), '- [ ] buy milk\n- [x] wash bot\n- [x] capital x');
+    assert.strictEqual(api.parseSubtasks('').length, 0);
+    assert.strictEqual(api.parseSubtasks(undefined).length, 0);
 });
 
 test('sortTasks orders overdue, soon, later, no-deadline, done last; input untouched', () => {

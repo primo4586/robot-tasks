@@ -9,9 +9,12 @@ for keeping it honest are at the bottom.
 
 ## Current state (2026-12-27)
 
-- Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline).
-- Asset version: `v=9` on every served asset.
-- Tests: 21 passing (`node --test`); CI green on `main`.
+- Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
+  the description/subtasks branch until it ships; the Sheet migrates itself
+  on the first write after deploy.
+- Asset version: `v=10` on every served asset (live site is still `v=9`;
+  this branch is not pushed).
+- Tests: 27 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -27,6 +30,7 @@ Static site. No build step, no dependencies.
 | `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency helpers, `apiPost` |
 | `styles.css` | All styles for both pages (visual contract: `DESIGN.md`) |
 | `Code.gs` | Google Apps Script backend, pasted into the team's Sheet |
+| `mock-server.js` | DEV ONLY, never served or linked: serves the pages and runs the real `Code.gs` in memory (fake SpreadsheetApp), rewriting `API_URL` to `/api` so writes can be tested without touching the live Sheet |
 | `tests/` | node:test suite: shared logic, backend stub, page wiring |
 | `.github/workflows/ci.yml` | Runs `node --test` on every push and PR |
 
@@ -38,16 +42,32 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Data model
 
-- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number) }`
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string) }`
+- Description is a tiny Markdown subset: `**bold**` inline, lines starting
+  with `- ` are bullets. Stored as text; `descriptionToHtml` / `htmlToMd`
+  in `shared.js` convert (escape-first, so user text can never inject HTML).
+- Subtasks are checklist lines `- [ ] text` / `- [x] text`, one per line;
+  `parseSubtasks` / `serializeSubtasks` convert.
 - Subteam: `{ id, name }`
 - Sheet tabs: `subteams` and `tasks`, each with a header row. `Code.gs`
   converts stored strings to proper types on read; `normalizeRow` in
-  `shared.js` mirrors that shape on the client.
+  `shared.js` mirrors that shape on the client (new fields default to empty,
+  so pre-migration rows and old caches stay readable).
 - API: POST `{action:'board'}` reads everything; `{action:'batch', ops:[...]}`
   writes. These two actions are the whole contract.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Task descriptions + subtasks.** Additive feature: a
+  Markdown-subset WYSIWYG description (Bold + bullet list only, two toolbar
+  buttons, paste stripped to plain text) and checklist subtasks stored as
+  `- [ ] line` text with immediate-commit toggles on the card. Converters
+  live in `shared.js` as pure functions (escape-first render, stateful
+  tokenizer back — browser-generated editor HTML is not always well-formed,
+  caught in browser testing). Dashboard deliberately gets no surface.
+  `Code.gs` gains two header columns and `ensure()` migrates the live Sheet
+  on the next write; old caches and rows stay readable. Dev-only
+  `mock-server.js` runs the real backend in memory for write testing.
 - **2026-12-27 — Audit fixes.** One wave, five findings: a poll landing
   mid-write no longer repaints stale state over the write (epoch guard in
   `app.js`); `apiPost` aborts hung requests after 15s; the unreachable
@@ -97,6 +117,9 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 - **No auth.** Anyone with the URL can write. Deliberate for now
   (`AGENTS.md` rule 12); listed as a future enhancement in the README.
 - **10s poll, not push.** The dashboard can be up to 10 seconds stale.
+- **Markdown subset, not Markdown.** Descriptions support bold and bullets
+  only; anything else (headings, links, bold spanning lines) degrades to
+  plain text rather than failing.
 - **Cache paint can be briefly stale** after load; the network answer
   replaces it. Accepted trade for instant paint.
 

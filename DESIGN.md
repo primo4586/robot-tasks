@@ -92,6 +92,21 @@ dashboard column surface `#eef2fa`; muted/empty text `#8a93a6`, `#9aa4b2`.
 - **Task row (manage page):** orange-accent checkbox + title/deadline +
   actions (✏️ edit, 🗑️ delete). Completed rows: opacity .6, strikethrough,
   moved under the divider.
+- **Rich task card:** checklist and description stack under the title, in
+  the order title → deadline → checklist → description. The description
+  clamps to three lines and expands on tap. A card carrying either block
+  keeps its checkbox, drag handle and actions level with the title
+  (`.task-item:has(.task-subtasks, .task-description)`); the centered
+  alignment floats them mid-list on a tall card.
+- **Subtask checklist (card):** `--ink-soft` label plus a navy `2/3` count
+  on one row, orange-accent checkboxes, done items struck through in
+  `--ink-soft`. Ticking commits through the normal write path — no modal.
+- **Description editor (modal):** two toolbar buttons (Bold, bullet list)
+  on the secondary-button surface, above a contenteditable box styled like
+  every other input. Two commands only, never more; pasted text arrives
+  stripped to plain text. The user never sees Markdown syntax.
+- **Subtask rows (modal):** checkbox + `dir="auto"` text input + delete
+  button per row, with the add button and the same count style below.
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
 - **Stats strip:** four white cards — active (navy), overdue (red), due soon

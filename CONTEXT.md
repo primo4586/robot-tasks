@@ -12,9 +12,9 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline). Untouched by
   the description/subtasks branch until it ships; the Sheet migrates itself
   on the first write after deploy.
-- Asset version: `v=13` on every served asset (live site is still `v=9`;
-  this branch is not pushed).
-- Tests: 27 passing (`node --test`); CI green on `main`.
+- Asset version: `v=13` on every served asset (live site was `v=9` before
+  this deploy).
+- Tests: 28 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -74,6 +74,12 @@ cache shows a spinner; a failed first fetch shows an error with retry.
   inline with the same read-only checklist + description body, and open ids
   persist across the 10s poll in `dashExpandedTasks`. Assets bumped to
   `v=12`.
+- **2026-12-27 — Faster open.** Google Fonts CSS now loads via
+  `preload` + `onload` swap instead of blocking first paint, `logo.png`
+  shrunk from 447px/43KB to 192px/15KB (still displayed at ≤88px), and both
+  pages preconnect to `script.googleusercontent.com` with `crossorigin` so
+  the Apps Script 302 redirect's second hop reuses a warm connection.
+  `?v=10` on every asset.
 - **2026-12-27 — Card UX pass + dashboard detail view.** User feedback on
   the first cut: a card with subtasks or a description starts collapsed as
   its summary row (title, deadline, chevron) and one tap anywhere on the

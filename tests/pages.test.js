@@ -45,9 +45,24 @@ test('every asset on a page shares one cache version', () => {
     }
 });
 
-test('pages preconnect to the Apps Script host so the first fetch starts early', () => {
+test('pages preconnect to the Apps Script hosts so the first fetch starts early', () => {
     for (const f of ['index.html', 'dashboard.html']) {
-        assert.match(read(f), /<link rel="preconnect" href="https:\/\/script\.google\.com">/);
+        const html = read(f);
+        assert.match(html, /<link rel="preconnect" href="https:\/\/script\.google\.com" crossorigin>/);
+        assert.match(html, /<link rel="preconnect" href="https:\/\/script\.googleusercontent\.com" crossorigin>/);
+    }
+});
+
+test('Google Fonts CSS never blocks first paint', () => {
+    for (const f of ['index.html', 'dashboard.html']) {
+        const html = read(f);
+        const withScripts = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+        const blocking = [...withScripts.matchAll(/<link\b[^>]*>/g)]
+            .map(m => m[0])
+            .filter(tag => /fonts\.googleapis\.com/.test(tag) && /rel="stylesheet"/.test(tag));
+        assert.deepStrictEqual(blocking, [], f + ' has a render-blocking Google Fonts stylesheet');
+        assert.match(html, /<link rel="preload" as="style" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Heebo:/);
+        assert.match(html, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Heebo:/);
     }
 });
 

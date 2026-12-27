@@ -7,9 +7,9 @@ const vm = require('node:vm');
 
 function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
-    const sandbox = { fetch: fetchImpl };
+    const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, DEFAULT_SUBTEAMS };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache };',
         sandbox
     );
     return sandbox.__api;
@@ -39,6 +39,11 @@ test('formatDate renders day and year', () => {
     const s = api.formatDate('2027-01-15');
     assert.match(s, /2027/);
     assert.match(s, /15/);
+});
+
+test('formatDate shows an unparseable deadline as typed instead of Invalid Date', () => {
+    const api = loadShared();
+    assert.strictEqual(api.formatDate('2027-13-01'), '2027-13-01');
 });
 
 test('isOverdue: only undone tasks with a past deadline', () => {
@@ -76,6 +81,14 @@ test('apiPost resolves data, throws on HTTP error and on error payload', async (
 
     const errPayload = loadShared(async () => ({ ok: true, json: async () => ({ error: 'no_sheet' }) }));
     await assert.rejects(errPayload.apiPost({}), /no_sheet/);
+});
+
+test('apiPost aborts a request that never answers', async () => {
+    const hang = (url, opts) => new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => reject(opts.signal.reason));
+    });
+    const api = loadShared(hang);
+    await assert.rejects(api.apiPost({ action: 'board' }, 20), /abort/i);
 });
 
 test('normalizeRow coerces sheet strings to stable types', () => {
@@ -121,14 +134,4 @@ test('corrupt cache reads as null instead of throwing', () => {
     const api = loadShared();
     const cache = api.createBoardCache(fakeStorage([['k', '{not-json']]), 'k');
     assert.strictEqual(cache.read(), null);
-});
-
-test('legacy plain-array cache upgrades with default subteams', () => {
-    const api = loadShared();
-    const cache = api.createBoardCache(fakeStorage([['k', JSON.stringify([{ id: '1', title: 'x' }])]]), 'k');
-    const back = cache.read();
-    assert.strictEqual(back.subteams.length, api.DEFAULT_SUBTEAMS.length);
-    assert.strictEqual(back.subteams[0].name, api.DEFAULT_SUBTEAMS[0].name);
-    assert.strictEqual(back.tasks.length, 1);
-    assert.strictEqual(back.tasks[0].title, 'x');
 });

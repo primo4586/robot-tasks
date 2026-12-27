@@ -15,7 +15,6 @@ function createBoardCache(storage, key) {
             try {
                 const data = JSON.parse(storage.getItem(key));
                 if (data && Array.isArray(data.subteams)) return data;
-                if (Array.isArray(data)) return { subteams: DEFAULT_SUBTEAMS, tasks: data };
             } catch (e) {}
             return null;
         },
@@ -31,6 +30,8 @@ function newId() {
 
 function formatDate(isoDate) {
     const d = new Date(isoDate + 'T00:00:00');
+    // A hand-typed Sheet deadline can be unparseable; show it as typed, not "Invalid Date".
+    if (isNaN(d)) return isoDate;
     return d.toLocaleDateString('he-IL', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
@@ -50,12 +51,18 @@ function isDueSoon(task) {
     return new Date(task.deadline + 'T00:00:00') <= limit;
 }
 
-async function apiPost(payload) {
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    return data;
+async function apiPost(payload, timeoutMs = 15000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload), signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        return data;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 function normalizeRow(row) {

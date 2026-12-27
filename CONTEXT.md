@@ -10,8 +10,8 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-27)
 
 - Live board: 7 subteams, 8 tasks (2 done, 1 with a deadline).
-- Asset version: `v=8` on every served asset.
-- Tests: 20 passing (`node --test`); CI green on `main`.
+- Asset version: `v=9` on every served asset.
+- Tests: 21 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -48,6 +48,12 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-27 — Audit fixes.** One wave, five findings: a poll landing
+  mid-write no longer repaints stale state over the write (epoch guard in
+  `app.js`); `apiPost` aborts hung requests after 15s; the unreachable
+  legacy plain-array cache branch is deleted with its test; `app.js` reuses
+  `normalizeRow` instead of an inline copy; `formatDate` shows unparseable
+  deadlines as typed, not "Invalid Date".
 - **2026-12-27 — Agent docs.** Added `AGENTS.md`, `CONTEXT.md`, `DESIGN.md`
   so future agents inherit the rules and the design instead of re-deriving
   them from scratch.

@@ -27,20 +27,20 @@ function cacheBoard() {
 }
 
 let pendingCommits = 0;
+let writeEpoch = 0;
 
 async function refreshFromRemote() {
     if (pendingCommits > 0) return;
+    const epoch = writeEpoch;
     const data = await apiPost({ action: 'board' });
+    // A write may have started while this fetch was in flight; the answer
+    // is then older than local state, so do not repaint over it.
+    if (writeEpoch !== epoch) return;
     const tasks = {};
     (data.tasks || []).forEach(row => {
-        if (!tasks[row.subteam_id]) tasks[row.subteam_id] = [];
-        tasks[row.subteam_id].push({
-            id: String(row.id),
-            title: String(row.title),
-            deadline: row.deadline ? String(row.deadline) : null,
-            done: !!row.done,
-            sort: Number(row.sort) || 0,
-        });
+        const task = normalizeRow(row);
+        if (!tasks[task.subteam_id]) tasks[task.subteam_id] = [];
+        tasks[task.subteam_id].push(task);
     });
     Object.values(tasks).forEach(list => list.sort((a, b) => a.sort - b.sort));
     const subteams = (data.subteams || [])
@@ -54,6 +54,7 @@ async function refreshFromRemote() {
 
 async function commit(ops) {
     if (!configured) return;
+    writeEpoch++;
     pendingCommits++;
     let failed = false;
     try {

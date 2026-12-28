@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
 - Asset version: `v=21` on every served asset, matching `SW_VERSION = 21`
   in `sw.js`.
-- Tests: 34 passing (`node --test`); CI green on `main`.
+- Tests: 37 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -28,7 +28,7 @@ Static site. No build step, no dependencies.
 | `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency/assignee helpers, `apiPost`, service worker registration |
 | `sw.js` | Service worker: network-first app-shell cache so both pages open offline; `SW_VERSION` must match `?v=N` |
 | `styles.css` | All styles for both pages (visual contract: `DESIGN.md`) |
-| `Code.gs` | Google Apps Script backend, pasted into the team's Sheet |
+| `Code.gs` | Google Apps Script backend, pasted into the team's Sheet; also syncs deadline tasks to the team Google Calendar |
 | `mock-server.js` | DEV ONLY, never served or linked: serves the pages and runs the real `Code.gs` in memory (fake SpreadsheetApp), rewriting `API_URL` to `/api` so writes can be tested without touching the live Sheet |
 | `tests/` | node:test suite: shared logic, backend stub, page wiring |
 | `.github/workflows/ci.yml` | Runs `node --test` on every push and PR |
@@ -56,7 +56,7 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
-- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string), assignee (string) }`
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string), assignee (string) }`. The Sheet also stores `calendar_event_id` (the synced Google Calendar event ID); `normalizeRow` ignores it and clients never send it.
 - Description is a tiny Markdown subset: `**bold**` inline, lines starting
   with `- ` are bullets. Stored as text; `descriptionToHtml` / `htmlToMd`
   in `shared.js` convert (escape-first, so user text can never inject HTML).
@@ -87,6 +87,20 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - Google Calendar sync.** One-way mirror from the Sheet to a
+  dedicated Google Calendar `FRC 4586 משימות`, owned by the team Google
+  account. `setupCalendar()` creates/adopts it, stores `CALENDAR_ID` in Script
+  Properties, and runs `syncCalendar()`; `batch_()` keeps events in sync on
+  every task insert/update/delete via `CalendarApp` (`createAllDayEvent`,
+  `setAllDayDate`, `deleteEvent`). Open tasks with a deadline have an all-day
+  event on the deadline date titled `[תת-צוות] title`, with assignee, tags,
+  description, subtasks and a board link; done/no-deadline/deleted tasks have
+  no event. Event ID lives in the new `tasks.calendar_event_id` column
+  (auto-appended on legacy sheets, ignored by clients). Calendar failures are
+  swallowed so Sheet writes still succeed; `syncCalendar()` repairs missing or
+  stale events and can run on a time-driven trigger. No frontend, auth, or
+  offline changes; Calendar permission is on the script owner only. README has
+  the exact one-time setup steps. Tests 34 → 37.
 - **2026-12-28 - 10s polling restored.** Both pages had been polling every
   500ms on `dev` (from the Apps Script URL change); restored to the documented
   10s interval. Assets bumped to `v=21`, matching `SW_VERSION = 21`.
@@ -226,6 +240,10 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Known limits (accepted, not bugs)
 
+- **Calendar sync is one-way and best effort.** Editing an event in Google
+  Calendar does not change its task, and a hand-deleted Sheet row leaves its
+  event behind (delete in the app or remove the event manually). Run
+  `syncCalendar()` (or the optional trigger) to repair task-side drift.
 - **Concurrent edits: last save wins.** No merge, no conflict prompt. Fine
   at team scale; revisit only if it actually bites.
 - **No touch reorder.** Drag works on desktop only (see log above).

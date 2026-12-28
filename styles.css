@@ -342,6 +342,20 @@ header h1 {
     overflow-wrap: anywhere;
 }
 
+.admin-only-badge {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e9edf5;
+    color: var(--navy);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
 .task-content > .assignee-badge,
 .dash-task > .assignee-badge {
     margin-top: 6px;
@@ -538,6 +552,26 @@ header h1 {
     font-weight: 500;
 }
 
+.form-group .admin-only-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    cursor: pointer;
+}
+
+.form-group .admin-only-toggle input {
+    width: auto;
+    margin: 0;
+    accent-color: var(--navy);
+}
+
+.admin-only-help {
+    display: block;
+    color: var(--ink-soft);
+    unicode-bidi: plaintext;
+}
+
 .form-group input {
     width: 100%;
     padding: 10px;
@@ -576,6 +610,12 @@ header h1 {
     color: #c62828;
     font-size: 0.9rem;
     font-weight: 500;
+}
+
+.login-hint {
+    display: block;
+    color: var(--ink-soft);
+    unicode-bidi: plaintext;
 }
 
 .manage-hint {
@@ -1028,8 +1068,17 @@ header h1 {
 /* ===== Dashboard ===== */
 
 .app-footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
     text-align: center;
     padding: 24px 0 8px;
+}
+
+.app-footer .btn-secondary {
+    font: inherit;
 }
 
 .app-footer a {
@@ -1195,6 +1244,11 @@ header h1 {
     justify-content: space-between;
     align-items: center;
     gap: 10px;
+}
+
+.dash-row .dash-task-title {
+    flex: 1;
+    min-width: 0;
 }
 
 .dash-task.is-overdue {

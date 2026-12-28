@@ -1,8 +1,9 @@
 /**
  * FRC 4586 Primo robot tasks - Google Apps Script backend.
  *
- * The Google Sheet is the datastore and this script is the API. All app logic
- * lives in the site, so new features normally need no change here.
+ * The Google Sheet is the datastore and this script is the API. The browser
+ * owns the UI; this script owns account checks, writes, push delivery, and
+ * calendar sync.
  *
  * Setup: paste into Extensions > Apps Script of the spreadsheet, run setup()
  * once, then deploy as a Web app (Execute as: Me, Who has access: Anyone).
@@ -15,7 +16,7 @@ var SHEETS = {
     ['electrical', 'חשמל', '1'],
     ['programming', 'תכנות', '2'],
     ['drive', 'נהיגה', '3']],
-  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id']],
+  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id', 'admin_only']],
   people: [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']]
 };
 
@@ -23,6 +24,8 @@ var CALENDAR_PROP = 'CALENDAR_ID';
 var CALENDAR_NAME = 'FRC 4586 משימות';
 var APP_URL = 'https://primo4586.github.io/robot-tasks/';
 var SESSION_PREFIX = 'SESSION_';
+var PUSH_SUBSCRIPTIONS_SHEET = 'push_subscriptions';
+var PUSH_REMINDERS_SHEET = 'push_reminders';
 var subteamNamesCache_ = null;
 
 /** Run once from the editor: creates the tabs with headers and defaults. */
@@ -52,12 +55,25 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ error: 'bad_request' }); }
   try {
     switch (req.action) {
-      case 'board':
-        return json_({ subteams: readRows_('subteams'), tasks: readRows_('tasks'), people: publicPeople_() });
+      case 'board': {
+        var admin = isAdminSession_(req.token);
+        var tasks = readRows_('tasks')
+          .filter(function (task) { return admin || !isTrue_(task.admin_only); })
+          .map(function (task) {
+            task.admin_only = isTrue_(task.admin_only);
+            return task;
+          });
+        return json_({ subteams: readRows_('subteams'), tasks: tasks, people: publicPeople_() });
+      }
       case 'batch': {
         var ops = req.ops || [];
         if (batchTouchesSettings_(ops) && !isAdminOrBootstrap_(req.token)) return json_({ error: 'forbidden' });
-        return json_({ results: batch_(ops) });
+        try {
+          return json_({ results: batch_(ops, req.token) });
+        } catch (err) {
+          if (String(err && err.message || err) === 'forbidden') return json_({ error: 'forbidden' });
+          throw err;
+        }
       }
       case 'login': return json_(login_(req));
       case 'logout': logout_(req.token); return json_({ ok: true });
@@ -66,6 +82,9 @@ function doPost(e) {
         return json_({ person: person ? publicPerson_(person) : null });
       }
       case 'update_user': return json_(updateUser_(req));
+      case 'push_config': return json_(pushConfig_(req));
+      case 'push_subscription': return json_(savePushSubscription_(req));
+      case 'push_unsubscribe': return json_(removePushSubscription_(req));
       default: return json_({ error: 'unknown_action' });
     }
   } catch (err) {
@@ -151,6 +170,10 @@ function isActiveAdmin_(person) {
   return isTrue_(person && person.is_admin) && !!(person && person.password_hash && String(person.password_hash).trim());
 }
 
+function isAdminSession_(token) {
+  return isActiveAdmin_(sessionPerson_(token));
+}
+
 function stripPeopleAuth_(obj) {
   PEOPLE_AUTH_FIELDS.forEach(function (k) { delete obj[k]; });
 }
@@ -210,7 +233,6 @@ function batchTouchesSettings_(ops) {
 }
 
 function login_(req) {
-  if (!req.password) return { error: 'invalid_credentials' };
   var people = readRows_('people');
   var person = null;
   for (var i = 0; i < people.length; i++) {
@@ -219,8 +241,14 @@ function login_(req) {
   if (!person) return { error: 'invalid_credentials' };
   var salt = person.password_salt == null ? '' : String(person.password_salt);
   var hash = person.password_hash == null ? '' : String(person.password_hash).trim();
-  if (!salt || !hash) return { error: 'no_password' };
-  if (hashPassword_(String(req.password), salt) !== hash) return { error: 'invalid_credentials' };
+  if (hash) {
+    if (!req.password || !salt || hashPassword_(String(req.password), salt) !== hash) {
+      return { error: 'invalid_credentials' };
+    }
+  } else {
+    if (isTrue_(person.is_admin)) return { error: 'password_required' };
+    if (String(req.password == null ? '' : req.password).trim()) return { error: 'no_password' };
+  }
   var props = scriptProperties_();
   if (!props) return { error: 'server_error' };
   var token = newSessionToken_();
@@ -303,14 +331,378 @@ function updateUser_(req) {
   }
 }
 
-/** ops: [{op:'insert', sheet, row}, {op:'update', sheet, id, fields}, {op:'delete', sheet, id}] */
-function batch_(ops) {
-  if (!Array.isArray(ops) || ops.length > 200) throw new Error('Too many ops');
+/* ---------------- push subscriptions and notifications ---------------- */
+
+function ensurePushSheet_(name, columns) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, columns.length).setNumberFormat('@').setValues([columns]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, columns.length).setFontWeight('bold');
+  }
+  var h = headers_(sh);
+  columns.forEach(function (column) {
+    if (h.indexOf(column) < 0) {
+      h.push(column);
+      sh.getRange(1, h.length).setValue(column).setFontWeight('bold');
+    }
+  });
+  return sh;
+}
+
+function pushSettings_() {
+  var props = scriptProperties_();
+  if (!props) return null;
+  var settings = {
+    url: String(props.getProperty('PUSH_WORKER_URL') || '').trim(),
+    secret: String(props.getProperty('PUSH_WORKER_SECRET') || ''),
+    publicKey: String(props.getProperty('PUSH_VAPID_PUBLIC_KEY') || '').trim()
+  };
+  if (!/^https:\/\/[^/?#@]+\/send$/.test(settings.url) ||
+      !settings.secret || !/^[A-Za-z0-9_-]{87}$/.test(settings.publicKey)) return null;
+  return settings;
+}
+
+function pushConfig_(req) {
+  if (!sessionPerson_(req.token)) return { error: 'forbidden' };
+  var settings = pushSettings_();
+  if (!settings) return { error: 'push_not_configured' };
+  return { publicKey: settings.publicKey };
+}
+
+function validPushEndpoint_(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false;
+  var match = endpoint.match(/^https:\/\/([^/?#]+)(?:[/?#]|$)/i);
+  return !!(match && match[1] && match[1].indexOf('@') < 0);
+}
+
+function validPushSubscription_(subscription) {
+  return !!(subscription && validPushEndpoint_(subscription.endpoint) &&
+    subscription.keys &&
+    typeof subscription.keys.p256dh === 'string' &&
+    /^[A-Za-z0-9_-]{87}$/.test(subscription.keys.p256dh) &&
+    typeof subscription.keys.auth === 'string' &&
+    /^[A-Za-z0-9_-]{22}$/.test(subscription.keys.auth));
+}
+
+function pushSubscriptionId_(endpoint) {
+  return bytesToHex_(Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, endpoint, Utilities.Charset.UTF_8
+  ));
+}
+
+function savePushSubscription_(req) {
+  var subscription = req.subscription;
+  if (!validPushSubscription_(subscription)) return { error: 'bad_request' };
+  if (!pushSettings_()) return { error: 'push_not_configured' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    var person = sessionPerson_(req.token);
+    if (!person) return { error: 'forbidden' };
+    var sh = ensurePushSheet_(PUSH_SUBSCRIPTIONS_SHEET, ['id', 'person_id', 'endpoint', 'p256dh', 'auth']);
+    var h = headers_(sh);
+    var rows = readRows_(PUSH_SUBSCRIPTIONS_SHEET);
+    var id = pushSubscriptionId_(subscription.endpoint);
+    var rowNum = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i].endpoint) === subscription.endpoint) {
+        rowNum = i + 2;
+        break;
+      }
+    }
+    var values = [id, String(person.id), subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth];
+    if (rowNum < 0) rowNum = sh.getLastRow() + 1;
+    sh.getRange(rowNum, 1, 1, h.length).setNumberFormat('@')
+      .setValues([h.map(function (key) {
+        var index = ['id', 'person_id', 'endpoint', 'p256dh', 'auth'].indexOf(key);
+        return index < 0 ? '' : values[index];
+      })]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removePushSubscription_(req) {
+  if (!validPushEndpoint_(req.endpoint)) return { error: 'bad_request' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var person = sessionPerson_(req.token);
+    if (!person) return { error: 'forbidden' };
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PUSH_SUBSCRIPTIONS_SHEET);
+    if (!sh) return { ok: true, removed: false };
+    var h = headers_(sh);
+    var personCol = h.indexOf('person_id');
+    var endpointCol = h.indexOf('endpoint');
+    if (personCol < 0 || endpointCol < 0) return { ok: true, removed: false };
+    var values = sh.getDataRange().getValues();
+    for (var i = values.length - 1; i > 0; i--) {
+      if (String(values[i][personCol]) === String(person.id) &&
+          String(values[i][endpointCol]) === req.endpoint) {
+        sh.deleteRow(i + 1);
+        return { ok: true, removed: true };
+      }
+    }
+    return { ok: true, removed: false };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function pushSubscriptionsFor_(personId) {
+  return readRows_(PUSH_SUBSCRIPTIONS_SHEET).filter(function (row) {
+    return String(row.person_id) === String(personId);
+  });
+}
+
+function deletePushSubscriptionRow_(subscription) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PUSH_SUBSCRIPTIONS_SHEET);
+  if (!sh || sh.getLastRow() < 2) return;
+  var h = headers_(sh);
+  var idCol = h.indexOf('id');
+  if (idCol < 0) return;
+  var ids = sh.getRange(2, idCol + 1, Math.max(0, sh.getLastRow() - 1), 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]) === String(subscription.id)) sh.deleteRow(i + 2);
+  }
+}
+
+function deletePushDataForPerson_(personId) {
+  [PUSH_SUBSCRIPTIONS_SHEET, PUSH_REMINDERS_SHEET].forEach(function (name) {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+    if (!sh || sh.getLastRow() < 2) return;
+    var h = headers_(sh);
+    var personCol = h.indexOf('person_id');
+    if (personCol < 0) return;
+    var values = sh.getDataRange().getValues();
+    for (var i = values.length - 1; i > 0; i--) {
+      if (String(values[i][personCol]) === String(personId)) sh.deleteRow(i + 1);
+    }
+  });
+}
+
+function deliverPush_(subscription, kind) {
+  var settings = pushSettings_();
+  if (!settings || typeof UrlFetchApp === 'undefined') return false;
+  try {
+    var response = UrlFetchApp.fetch(settings.url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + settings.secret },
+      payload: JSON.stringify({
+        subscription: {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth }
+        },
+        kind: kind
+      }),
+      muteHttpExceptions: true
+    });
+    var status = response.getResponseCode();
+    var result = {};
+    try { result = JSON.parse(response.getContentText()); } catch (err) {}
+    if ((status === 404 || status === 410) && result.error === 'subscription_expired') {
+      deletePushSubscriptionRow_(subscription);
+      return false;
+    }
+    return status >= 200 && status < 300;
+  } catch (err) {
+    log_('Push send failed.');
+    return false;
+  }
+}
+
+function notifyPerson_(personId, kind) {
+  var subscriptions = pushSubscriptionsFor_(personId);
+  var delivered = false;
+  subscriptions.forEach(function (subscription) {
+    if (deliverPush_(subscription, kind)) delivered = true;
+  });
+  return delivered;
+}
+
+function assignedNames_(task) {
+  var names = [];
+  var taskAssignee = String(task.assignee == null ? '' : task.assignee).trim();
+  if (taskAssignee) names.push(taskAssignee);
+  String(task.subtasks == null ? '' : task.subtasks).split('\n').forEach(function (line) {
+    var match = line.match(/^- \[( |x|X)\] ?(.*)$/);
+    if (!match) return;
+    var assignee = match[2].match(/^(.*)\s+\[@([^\]]+)\]$/);
+    if (assignee && assignee[2].trim()) names.push(assignee[2].trim());
+  });
+  return names;
+}
+
+function subtaskAssignments_(value) {
+  var assignments = {};
+  String(value == null ? '' : value).split('\n').forEach(function (line) {
+    var match = line.match(/^- \[( |x|X)\] ?(.*)$/);
+    if (!match) return;
+    var assignee = match[2].match(/^(.*)\s+\[@([^\]]+)\]$/);
+    if (!assignee || !assignee[2].trim()) return;
+    var key = assignee[1].trim() + '\u0000' + assignee[2].trim();
+    assignments[key] = true;
+  });
+  return assignments;
+}
+
+function queueAssignmentEvents_(oldTask, task, events) {
+  var newlyAssigned = [];
+  var oldAssignee = String(oldTask && oldTask.assignee || '').trim();
+  var newAssignee = String(task.assignee || '').trim();
+  if (newAssignee && newAssignee !== oldAssignee) newlyAssigned.push(newAssignee);
+  var oldSubtasks = subtaskAssignments_(oldTask && oldTask.subtasks);
+  var newSubtasks = subtaskAssignments_(task.subtasks);
+  Object.keys(newSubtasks).forEach(function (assignment) {
+    if (!oldSubtasks[assignment]) newlyAssigned.push(assignment.split('\u0000')[1]);
+  });
+  if (!newlyAssigned.length) return;
+  var people = readRows_('people');
+  var isPrivate = isTrue_(task.admin_only);
+  newlyAssigned.forEach(function (name) {
+    people.forEach(function (person) {
+      if (String(person.name || '').trim() !== name || (isPrivate && !isActiveAdmin_(person))) return;
+      var personId = String(person.id);
+      var taskId = String(task.id);
+      if (!events.some(function (candidate) {
+        return candidate.event.personId === personId &&
+          candidate.taskId === taskId && candidate.event.kind === 'assigned';
+      })) {
+        events.push({ taskId: taskId, event: { personId: personId, kind: 'assigned' } });
+      }
+    });
+  });
+}
+
+function sendPushEvents_(events, tasksById) {
+  var people = readRows_('people');
+  events.forEach(function (candidate) {
+    var task = tasksById[candidate.taskId];
+    var event = candidate.event;
+    var person = people.find(function (item) { return String(item.id) === event.personId; });
+    if (!task || !person ||
+        assignedNames_(task).indexOf(String(person.name || '').trim()) < 0 ||
+        (isTrue_(task.admin_only) && !isActiveAdmin_(person))) return;
+    notifyPerson_(event.personId, event.kind);
+  });
+}
+
+function pushReminderId_(personId, taskId, deadline) {
+  return bytesToHex_(Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(personId) + '\n' + String(taskId) + '\n' + String(deadline),
+    Utilities.Charset.UTF_8
+  ));
+}
+
+function checkDeadlineReminders(now) {
+  var settings = pushSettings_();
+  if (!settings) return 0;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensurePushSheet_(PUSH_SUBSCRIPTIONS_SHEET, ['id', 'person_id', 'endpoint', 'p256dh', 'auth']);
+    var reminderSheet = ensurePushSheet_(PUSH_REMINDERS_SHEET, ['id', 'person_id', 'task_id', 'deadline']);
+    var seen = {};
+    readRows_(PUSH_REMINDERS_SHEET).forEach(function (row) { seen[String(row.id)] = true; });
+    var people = readRows_('people');
+    var today = now ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) :
+      deadlineDate_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'));
+    if (!today) return 0;
+    var lastDay = new Date(today);
+    lastDay.setDate(lastDay.getDate() + 3);
+    var notified = 0;
+    readRows_('tasks').forEach(function (task) {
+      if (!task.id || isDone_(task.done)) return;
+      var deadline = deadlineDate_(task.deadline);
+      if (!deadline || deadline < today || deadline > lastDay) return;
+      var names = assignedNames_(task);
+      var taskPeople = [];
+      names.forEach(function (name) {
+        people.forEach(function (person) {
+          if (!person.id || String(person.name || '').trim() !== name ||
+              (isTrue_(task.admin_only) && !isActiveAdmin_(person))) return;
+          var personId = String(person.id);
+          if (taskPeople.indexOf(personId) < 0) taskPeople.push(personId);
+        });
+      });
+      taskPeople.forEach(function (personId) {
+        var id = pushReminderId_(personId, task.id, task.deadline);
+        if (seen[id] || !pushSubscriptionsFor_(personId).length) return;
+        if (notifyPerson_(personId, 'deadline')) {
+          var h = headers_(reminderSheet);
+          var row = { id: id, person_id: personId, task_id: String(task.id), deadline: String(task.deadline) };
+          reminderSheet.getRange(reminderSheet.getLastRow() + 1, 1, 1, h.length).setNumberFormat('@')
+            .setValues([h.map(function (key) { return row[key] || ''; })]);
+          seen[id] = true;
+          notified++;
+        }
+      });
+    });
+    return notified;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function setupPushNotifications() {
+  if (!pushSettings_()) throw new Error('push_not_configured');
+  ensurePushSheet_(PUSH_SUBSCRIPTIONS_SHEET, ['id', 'person_id', 'endpoint', 'p256dh', 'auth']);
+  ensurePushSheet_(PUSH_REMINDERS_SHEET, ['id', 'person_id', 'task_id', 'deadline']);
+  var triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === 'checkDeadlineReminders') ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger('checkDeadlineReminders').timeBased().everyHours(1).create();
+  return 'Push notifications ready; deadline checks run hourly.';
+}
+
+/** ops: [{op:'insert', sheet, row}, {op:'update', sheet, id, fields}, {op:'delete', sheet, id}] */
+function assertTaskAccess_(ops, token) {
+  var admin = isAdminSession_(token);
+  var privateById = {};
+  readRows_('tasks').forEach(function (task) {
+    privateById['$' + String(task.id)] = isTrue_(task.admin_only);
+  });
+  ops.forEach(function (op) {
+    if (!op || op.sheet !== 'tasks') return;
+    var id = op.id == null ? '' : String(op.id);
+    var key = '$' + id;
+    if (op.op === 'insert') {
+      var insertedPrivate = isTrue_(op.row && op.row.admin_only);
+      if (insertedPrivate && !admin) throw new Error('forbidden');
+      if (id) privateById[key] = insertedPrivate;
+    } else if (op.op === 'update') {
+      var fields = op.fields || {};
+      var wasPrivate = !!privateById[key];
+      var becomesPrivate = Object.prototype.hasOwnProperty.call(fields, 'admin_only')
+        ? isTrue_(fields.admin_only)
+        : wasPrivate;
+      if ((wasPrivate || becomesPrivate) && !admin) throw new Error('forbidden');
+      if (id) privateById[key] = becomesPrivate;
+    } else if (op.op === 'delete') {
+      if (privateById[key] && !admin) throw new Error('forbidden');
+      delete privateById[key];
+    }
+  });
+}
+
+/** ops: [{op:'insert', sheet, row}, {op:'update', sheet, id, fields}, {op:'delete', sheet, id}] */
+function batch_(ops, token) {
+  if (!Array.isArray(ops) || ops.length > 200) throw new Error('Too many ops');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var results = [];
+  var assignmentEvents = [];
+  try {
     subteamNamesCache_ = null;
-    var results = [];
+    assertTaskAccess_(ops, token);
+    var tasksById = {};
+    readRows_('tasks').forEach(function (task) { tasksById[String(task.id)] = task; });
     ops.forEach(function (op) {
       if (Object.keys(SHEETS).indexOf(op.sheet) < 0) throw new Error('forbidden sheet: ' + op.sheet);
       var sh = sheetFor_(op.sheet);
@@ -337,7 +729,7 @@ function batch_(ops) {
         if (op.sheet === 'people') stripPeopleAuth_(row);
         if (!row.id) row.id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         ensure(row);
-        if (op.sheet === 'tasks') ensure({ calendar_event_id: '' });
+        if (op.sheet === 'tasks') ensure({ calendar_event_id: '', admin_only: false });
         var rowNum = sh.getLastRow() + 1;
         sh.getRange(rowNum, 1, 1, h.length).setNumberFormat('@')
           .setValues([h.map(function (k) { return toCell_(row[k]); })]);
@@ -345,6 +737,8 @@ function batch_(ops) {
           var taskRow = {};
           h.forEach(function (k) { taskRow[k] = row[k]; });
           syncTaskCalendarRow_(sh, h, rowNum, taskRow);
+          queueAssignmentEvents_(tasksById[String(row.id)] || null, taskRow, assignmentEvents);
+          tasksById[String(row.id)] = taskRow;
         }
         results.push({ id: row.id });
       } else if (op.op === 'update') {
@@ -354,14 +748,18 @@ function batch_(ops) {
         if (op.sheet === 'people') stripPeopleAuth_(fields);
         delete fields.id;
         ensure(fields);
-        if (op.sheet === 'tasks') ensure({ calendar_event_id: '' });
+        if (op.sheet === 'tasks') ensure({ calendar_event_id: '', admin_only: false });
         var vals = sh.getRange(r, 1, 1, h.length).getValues()[0];
+        var previousTask = {};
+        h.forEach(function (k, j) { previousTask[k] = cell_(vals[j]); });
         h.forEach(function (k, j) { if (k in fields) vals[j] = toCell_(fields[k]); });
         sh.getRange(r, 1, 1, h.length).setNumberFormat('@').setValues([vals]);
         if (op.sheet === 'tasks') {
           var taskUpdate = {};
           h.forEach(function (k, j) { taskUpdate[k] = vals[j]; });
           syncTaskCalendarRow_(sh, h, r, taskUpdate);
+          queueAssignmentEvents_(previousTask, taskUpdate, assignmentEvents);
+          tasksById[String(op.id)] = taskUpdate;
         }
         results.push({ id: op.id });
       } else if (op.op === 'delete') {
@@ -385,16 +783,19 @@ function batch_(ops) {
           }
           sh.deleteRow(d);
           if (deletedEventId) removeTaskCalendarEvent_(deletedEventId);
+          if (op.sheet === 'tasks') delete tasksById[String(op.id)];
+          if (op.sheet === 'people') deletePushDataForPerson_(op.id);
         }
         results.push({ id: op.id });
       } else {
         throw new Error('unknown op: ' + op.op);
       }
     });
-    return results;
   } finally {
     lock.releaseLock();
   }
+  sendPushEvents_(assignmentEvents, tasksById);
+  return results;
 }
 
 /* ---------------- Google Calendar sync ---------------- */
@@ -528,7 +929,7 @@ function setupCalendar() {
 function syncTaskCalendar_(cal, task) {
   var eventId = String(task.calendar_event_id == null ? '' : task.calendar_event_id).trim();
   var date = deadlineDate_(task.deadline);
-  var active = !!date && !isDone_(task.done);
+  var active = !!date && !isDone_(task.done) && !isTrue_(task.admin_only);
   var existing = null;
   if (eventId) {
     try { existing = cal.getEventById(eventId); } catch (err) { existing = null; }

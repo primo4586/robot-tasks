@@ -1,5 +1,19 @@
 const DASH_POLL_MS = 10 * 1000; // 10s
 const RawCache = createBoardCache(localStorage, 'frc4586-board-raw');
+const DASH_AUTH_KEY = 'frc4586-auth';
+
+function dashboardAuth() {
+    try {
+        const auth = JSON.parse(localStorage.getItem(DASH_AUTH_KEY));
+        if (auth && auth.token && auth.person && auth.person.is_admin && auth.person.has_password) return auth;
+    } catch (e) {}
+    return null;
+}
+
+function visibleBoard(data) {
+    if (dashboardAuth()) return data;
+    return Object.assign({}, data, { tasks: (data.tasks || []).filter(task => !normalizeRow(task).admin_only) });
+}
 
 // Task ids the viewer opened on the wall. Kept outside the render so the
 // 10s poll re-render never snaps an open task shut.
@@ -35,6 +49,7 @@ function taskRow(task) {
     title.className = 'dash-task-title';
     title.textContent = task.title;
     top.appendChild(title);
+    if (task.admin_only) top.appendChild(createAdminOnlyBadge());
 
     const chip = deadlineChip(task);
     if (chip) {
@@ -224,7 +239,11 @@ let boardShown = false;
 
 async function loadBoard() {
     try {
-        const data = await apiPost({ action: 'board' });
+        const auth = dashboardAuth();
+        const data = visibleBoard(await apiPost({
+            action: 'board',
+            token: auth ? auth.token : '',
+        }));
         RawCache.write(data);
         renderBoard(data);
         setUpdatedTime(new Date());
@@ -239,7 +258,9 @@ async function loadBoard() {
 // Paint the last known board instantly, then refresh from the network.
 const cachedBoard = RawCache.read();
 if (cachedBoard) {
-    renderBoard(cachedBoard);
+    const data = visibleBoard(cachedBoard);
+    RawCache.write(data);
+    renderBoard(data);
     boardShown = true;
 }
 
@@ -254,3 +275,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('online', loadBoard);
+
+window.addEventListener('storage', e => {
+    if (e.key !== DASH_AUTH_KEY) return;
+    const cached = RawCache.read();
+    if (cached) {
+        const data = visibleBoard(cached);
+        RawCache.write(data);
+        renderBoard(data);
+    }
+    loadBoard();
+});

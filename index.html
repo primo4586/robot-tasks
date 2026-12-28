@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap"></noscript>
-    <link rel="stylesheet" href="styles.css?v=22">
+    <link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
     <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים וחברי צוות" hidden>⚙️ ניהול</button>
@@ -40,6 +40,7 @@
         </div>
 
         <footer class="app-footer">
+            <button id="notifications-btn" class="btn-secondary" type="button" hidden>🔔 הפעלת התראות</button>
             <a href="dashboard.html">🖥️ לוח תצוגה · כל המשימות במבט אחד</a>
         </footer>
     </div>
@@ -59,6 +60,13 @@
                 <div class="form-group">
                     <label for="task-deadline">תאריך יעד</label>
                     <input type="date" id="task-deadline">
+                </div>
+                <div class="form-group" id="task-admin-only-group" hidden>
+                    <label class="admin-only-toggle">
+                        <input type="checkbox" id="task-admin-only">
+                        <span>משימה למנהלים בלבד</span>
+                    </label>
+                    <small class="admin-only-help">רק חשבונות מנהל/ת יכולים לראות אותה.</small>
                 </div>
                 <div class="form-group">
                     <label for="task-assignee">אחראי/ת</label>
@@ -114,8 +122,9 @@
                     <select id="login-person" dir="auto"></select>
                 </div>
                 <div class="form-group">
-                    <label for="login-password">סיסמה</label>
+                    <label for="login-password">סיסמה (אם הוגדרה)</label>
                     <input type="password" id="login-password" autocomplete="current-password">
+                    <small class="login-hint">לחשבון בלי סיסמה, השאירו את השדה ריק.</small>
                 </div>
                 <p id="login-error" class="form-error" hidden></p>
                 <div class="form-actions">
@@ -153,7 +162,7 @@
         </div>
     </div>
 
-    <script src="shared.js?v=22"></script>
-    <script src="app.js?v=22"></script>
+    <script src="shared.js?v=28"></script>
+    <script src="app.js?v=28"></script>
 </body>
 </html>

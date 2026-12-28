@@ -68,6 +68,7 @@ function loadBackend(list, extra) {
     const propsMap = {};
     let uuidSeq = 0;
     const sandbox = Object.assign({
+        __testProps: propsMap,
         SpreadsheetApp: { getActiveSpreadsheet: () => makeSpreadsheet(list) },
         LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
         Utilities: {
@@ -90,7 +91,7 @@ function loadBackend(list, extra) {
             createTextOutput: s => ({ setMimeType: () => ({ getContent: () => s }) }),
         },
     }, extra || {});
-    vm.runInNewContext(src + '\n;globalThis.__api = { setup, setupCalendar, syncCalendar, doPost };', sandbox);
+    vm.runInNewContext(src + '\n;globalThis.__api = { setup, setupCalendar, syncCalendar, setupPushNotifications, checkDeadlineReminders, doPost, scriptProps: __testProps };', sandbox);
     return sandbox.__api;
 }
 
@@ -174,7 +175,7 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     assert.strictEqual(sub.rows[3][1], 'תכנות');
     assert.strictEqual(sub.rows[4][1], 'נהיגה');
     const tasks = list.find(s => s.name === 'tasks');
-    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id']);
+    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id', 'admin_only']);
     const people = list.find(s => s.name === 'people');
     assert.deepStrictEqual(people.rows, [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']]);
 });
@@ -192,7 +193,7 @@ test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
             row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}', assignee: 'דנה' },
         }],
     });
-    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id']);
+    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id', 'admin_only']);
     const board = post(api, { action: 'board' });
     const oldTask = board.tasks.find(t => t.id === 'old1');
     assert.strictEqual(oldTask.description, undefined, 'legacy row must stay readable without the new columns');
@@ -206,6 +207,7 @@ test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
     assert.strictEqual(newTask.tags, 'דחוף, מכני');
     assert.strictEqual(newTask.tag_colors, '{"דחוף":"red"}');
     assert.strictEqual(newTask.assignee, 'דנה');
+    assert.strictEqual(newTask.admin_only, false);
 });
 
 test('board returns people and batch creates a missing people tab with headers', () => {
@@ -261,6 +263,101 @@ test('batch update changes fields and delete removes the row', () => {
     post(api, { action: 'batch', ops: [{ op: 'delete', sheet: 'tasks', id: 'x2' }] });
     board = post(api, { action: 'board' });
     assert.strictEqual(board.tasks.find(t => t.id === 'x2'), undefined);
+});
+
+test('admin-only tasks are hidden from non-admin reads and protected on every task write', () => {
+    const list = [];
+    const api = loadBackend(list);
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת', sort: 0 } },
+            { op: 'insert', sheet: 'people', row: { id: 'member', name: 'חבר', sort: 1 } },
+        ],
+    });
+    post(api, { action: 'update_user', id: 'admin', password: 'secret' });
+    post(api, { action: 'update_user', id: 'admin', is_admin: true });
+    const adminLogin = post(api, { action: 'login', id: 'admin', password: 'secret' });
+    const adminToken = adminLogin.token;
+    post(api, { action: 'update_user', token: adminToken, id: 'member', password: 'member-secret' });
+    const memberToken = post(api, { action: 'login', id: 'member', password: 'member-secret' }).token;
+
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'tasks', row: { id: 'public', subteam_id: 'drive', title: 'Public', admin_only: false } }],
+    });
+    assert.strictEqual(post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'tasks', row: { id: 'private', subteam_id: 'drive', title: 'Private', admin_only: true } }],
+    }).error, 'forbidden');
+
+    const addedPrivate = post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'insert', sheet: 'tasks', row: { id: 'private', subteam_id: 'drive', title: 'Private', admin_only: true } }],
+    });
+    assert.strictEqual(addedPrivate.results[0].id, 'private');
+    assert.deepStrictEqual(post(api, { action: 'board' }).tasks.map(t => t.id), ['public']);
+    assert.deepStrictEqual(post(api, { action: 'board', token: memberToken }).tasks.map(t => t.id), ['public']);
+    assert.strictEqual(post(api, { action: 'board', token: adminToken }).tasks.find(t => t.id === 'private').admin_only, true);
+
+    assert.strictEqual(post(api, {
+        action: 'batch', token: memberToken,
+        ops: [{ op: 'update', sheet: 'tasks', id: 'private', fields: { title: 'Leaked' } }],
+    }).error, 'forbidden');
+    assert.strictEqual(post(api, {
+        action: 'batch', token: memberToken,
+        ops: [{ op: 'delete', sheet: 'tasks', id: 'private' }],
+    }).error, 'forbidden');
+    assert.strictEqual(post(api, {
+        action: 'batch',
+        ops: [{ op: 'update', sheet: 'tasks', id: 'public', fields: { admin_only: true } }],
+    }).error, 'forbidden');
+
+    const mixed = post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'tasks', row: { id: 'should-not-write', subteam_id: 'drive', title: 'Public' } },
+            { op: 'insert', sheet: 'tasks', row: { id: 'also-private', subteam_id: 'drive', title: 'Private', admin_only: true } },
+        ],
+    });
+    assert.strictEqual(mixed.error, 'forbidden');
+    assert.ok(!post(api, { action: 'board' }).tasks.some(t => t.id === 'should-not-write'), 'rejected batch makes no partial writes');
+
+    post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'update', sheet: 'tasks', id: 'private', fields: { admin_only: false } }],
+    });
+    assert.ok(post(api, { action: 'board' }).tasks.some(t => t.id === 'private'), 'admin can make a task public');
+});
+
+test('admin-only deadline tasks never create or retain shared calendar events', () => {
+    const list = [];
+    const env = makeCalendarEnv();
+    const api = loadBackend(list, env);
+    api.setup();
+    const calendarId = api.setupCalendar();
+    const calendar = env.calendars.get(calendarId);
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת', sort: 0 } }],
+    });
+    post(api, { action: 'update_user', id: 'admin', password: 'secret' });
+    post(api, { action: 'update_user', id: 'admin', is_admin: true });
+    const token = post(api, { action: 'login', id: 'admin', password: 'secret' }).token;
+    post(api, {
+        action: 'batch', token,
+        ops: [
+            { op: 'insert', sheet: 'tasks', row: { id: 'private-date', subteam_id: 'drive', title: 'Private', deadline: '2026-02-05', admin_only: true } },
+            { op: 'insert', sheet: 'tasks', row: { id: 'public-date', subteam_id: 'drive', title: 'Public', deadline: '2026-02-06' } },
+        ],
+    });
+    assert.strictEqual(calendar.events.size, 1, 'only the public task gets an event');
+    post(api, {
+        action: 'batch', token,
+        ops: [{ op: 'update', sheet: 'tasks', id: 'public-date', fields: { admin_only: true } }],
+    });
+    assert.strictEqual(calendar.events.size, 0, 'making a task private removes its old public event');
 });
 
 test('batch rejects forbidden sheets and unknown ops', () => {
@@ -503,6 +600,258 @@ test('accounts: passwords are salted hashes, admin bootstrap locks settings, and
     post(api, { action: 'logout', token });
     assert.strictEqual(post(api, { action: 'session', token }).person, null);
     assert.strictEqual(post(api, { action: 'update_user', token, id: 'p3', password: 'x' }).error, 'forbidden');
+});
+
+test('passwordless login works only for unpassworded non-admin accounts', () => {
+    const list = [];
+    const api = loadBackend(list);
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'people', row: { id: 'plain', name: 'ללא סיסמה' } },
+            { op: 'insert', sheet: 'people', row: { id: 'locked', name: 'עם סיסמה' } },
+            { op: 'insert', sheet: 'people', row: { id: 'bad-admin', name: 'מנהל ללא סיסמה' } },
+        ],
+    });
+    post(api, { action: 'update_user', id: 'locked', password: 'secret' });
+    post(api, { action: 'update_user', id: 'locked', is_admin: true });
+
+    const peopleSheet = list.find(sheet => sheet.name === 'people');
+    const headers = peopleSheet.rows[0];
+    const malformedAdmin = peopleSheet.rows.find(row => row[headers.indexOf('id')] === 'bad-admin');
+    malformedAdmin[headers.indexOf('is_admin')] = true;
+
+    const plainLogin = post(api, { action: 'login', id: 'plain', password: '' });
+    assert.ok(plainLogin.token);
+    assert.deepStrictEqual(plainLogin.person, {
+        id: 'plain', name: 'ללא סיסמה', sort: 0, is_admin: false, has_password: false,
+    });
+    assert.strictEqual(post(api, { action: 'session', token: plainLogin.token }).person.id, 'plain');
+    assert.strictEqual(post(api, { action: 'login', id: 'plain', password: 'unexpected' }).error, 'no_password');
+    assert.strictEqual(post(api, { action: 'login', id: 'locked', password: '' }).error, 'invalid_credentials');
+    assert.strictEqual(post(api, { action: 'login', id: 'locked', password: 'wrong' }).error, 'invalid_credentials');
+    assert.strictEqual(post(api, { action: 'login', id: 'locked', password: 'secret' }).person.is_admin, true);
+    assert.strictEqual(post(api, { action: 'login', id: 'bad-admin', password: '' }).error, 'password_required');
+});
+
+test('push subscriptions require a valid owner session and only expose the VAPID public key', () => {
+    const list = [];
+    const api = loadBackend(list);
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'people', row: { id: 'p1', name: 'דנה' } },
+            { op: 'insert', sheet: 'people', row: { id: 'p2', name: 'איתי' } },
+        ],
+    });
+    const token1 = post(api, { action: 'login', id: 'p1', password: '' }).token;
+    const token2 = post(api, { action: 'login', id: 'p2', password: '' }).token;
+    assert.strictEqual(post(api, { action: 'push_config', token: token1 }).error, 'push_not_configured');
+
+    api.scriptProps.PUSH_WORKER_URL = 'https://primo-push.workers.dev/send';
+    api.scriptProps.PUSH_WORKER_SECRET = 'server-only-secret';
+    api.scriptProps.PUSH_VAPID_PUBLIC_KEY = 'G'.repeat(87);
+    const config = post(api, { action: 'push_config', token: token1 });
+    assert.deepStrictEqual(Object.keys(config), ['publicKey']);
+    assert.strictEqual(config.publicKey, 'G'.repeat(87));
+    assert.strictEqual(post(api, { action: 'push_config' }).error, 'forbidden');
+
+    const subscription = {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/device-1',
+        keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+    };
+    assert.strictEqual(post(api, { action: 'push_subscription', subscription }).error, 'forbidden');
+    assert.strictEqual(post(api, {
+        action: 'push_subscription', token: token1,
+        subscription: { endpoint: 'http://fcm.googleapis.com/device', keys: subscription.keys },
+    }).error, 'bad_request');
+    assert.strictEqual(post(api, { action: 'push_subscription', token: token1, subscription }).ok, true);
+
+    const subscriptions = list.find(sheet => sheet.name === 'push_subscriptions');
+    assert.strictEqual(subscriptions.rows[1][1], 'p1', 'the server records the authenticated owner');
+    assert.strictEqual(post(api, {
+        action: 'push_unsubscribe', token: token2, endpoint: subscription.endpoint,
+    }).removed, false, 'another signed-in person cannot remove this endpoint');
+    assert.strictEqual(subscriptions.rows.length, 2);
+    assert.strictEqual(post(api, {
+        action: 'push_unsubscribe', token: token1, endpoint: subscription.endpoint,
+    }).removed, true);
+    assert.strictEqual(subscriptions.rows.length, 1);
+    post(api, { action: 'push_subscription', token: token1, subscription });
+    post(api, { action: 'batch', token: token1, ops: [{ op: 'delete', sheet: 'people', id: 'p1' }] });
+    assert.strictEqual(subscriptions.rows.length, 1, 'deleting an account removes its stored push subscription');
+});
+
+test('assignment pushes deduplicate replays, filter private tasks, and never send task content', () => {
+    const list = [];
+    const requests = [];
+    const triggerList = [{ getHandlerFunction: () => 'checkDeadlineReminders' }];
+    const ScriptApp = {
+        getProjectTriggers: () => triggerList.slice(),
+        deleteTrigger: trigger => triggerList.splice(triggerList.indexOf(trigger), 1),
+        newTrigger: handler => ({
+            timeBased() { return this; },
+            everyHours() { return this; },
+            create() {
+                const trigger = { getHandlerFunction: () => handler };
+                triggerList.push(trigger);
+                return trigger;
+            },
+        }),
+    };
+    let responseStatus = 201;
+    const api = loadBackend(list, {
+        ScriptApp,
+        UrlFetchApp: {
+            fetch(url, options) {
+                requests.push({ url, options });
+                return {
+                    getResponseCode: () => responseStatus,
+                    getContentText: () => responseStatus === 410 ? '{"error":"subscription_expired"}' : '{}',
+                };
+            },
+        },
+    });
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת' } },
+            { op: 'insert', sheet: 'people', row: { id: 'a', name: 'דנה' } },
+            { op: 'insert', sheet: 'people', row: { id: 'b', name: 'איתי' } },
+        ],
+    });
+    post(api, { action: 'update_user', id: 'admin', password: 'admin-secret' });
+    post(api, { action: 'update_user', id: 'admin', is_admin: true });
+    const adminToken = post(api, { action: 'login', id: 'admin', password: 'admin-secret' }).token;
+    const tokenA = post(api, { action: 'login', id: 'a', password: '' }).token;
+    const tokenB = post(api, { action: 'login', id: 'b', password: '' }).token;
+
+    api.scriptProps.PUSH_WORKER_URL = 'https://primo-push.workers.dev/send';
+    api.scriptProps.PUSH_WORKER_SECRET = 'server-only-secret';
+    api.scriptProps.PUSH_VAPID_PUBLIC_KEY = 'G'.repeat(87);
+    api.setupPushNotifications();
+    api.setupPushNotifications();
+    assert.strictEqual(triggerList.length, 1, 'setup leaves exactly one hourly reminder trigger');
+    post(api, { action: 'push_subscription', token: tokenA, subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/a',
+        keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+    } });
+    post(api, { action: 'push_subscription', token: tokenB, subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/b',
+        keys: { p256dh: 'C'.repeat(87), auth: 'D'.repeat(22) },
+    } });
+    post(api, { action: 'push_subscription', token: adminToken, subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/admin',
+        keys: { p256dh: 'E'.repeat(87), auth: 'F'.repeat(22) },
+    } });
+
+    const task = {
+        id: 'assigned', subteam_id: 'drive', title: 'Private task name',
+        assignee: 'דנה', subtasks: '- [ ] step 1 [@דנה]\n- [ ] step 2 [@איתי]',
+    };
+    post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'tasks', row: task }] });
+    assert.strictEqual(requests.length, 2, 'one generic assignment push per assigned person');
+    requests.forEach(request => {
+        const body = JSON.parse(request.options.payload);
+        assert.strictEqual(body.kind, 'assigned');
+        assert.ok(!JSON.stringify(body).includes('Private task name'));
+        assert.ok(!JSON.stringify(body).includes('step 1'));
+        assert.strictEqual(request.options.headers.Authorization, 'Bearer server-only-secret');
+    });
+
+    post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'tasks', row: task }] });
+    post(api, { action: 'batch', ops: [{
+        op: 'update', sheet: 'tasks', id: 'assigned',
+        fields: { assignee: 'דנה', subtasks: task.subtasks },
+    }] });
+    assert.strictEqual(requests.length, 2, 'a retried insert or unchanged update is not a new assignment');
+
+    post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'tasks', row: {
+        id: 'changed-twice', subteam_id: 'drive', title: 'Transitions', assignee: '',
+    } }] });
+    const beforeTransition = requests.length;
+    post(api, { action: 'batch', ops: [
+        { op: 'update', sheet: 'tasks', id: 'changed-twice', fields: { assignee: 'איתי' } },
+        { op: 'update', sheet: 'tasks', id: 'changed-twice', fields: { assignee: 'דנה' } },
+    ] });
+    assert.strictEqual(requests.length, beforeTransition + 1,
+        'only the final assignee receives a push when a batch changes assignment more than once');
+    assert.ok(requests[beforeTransition].options.payload.includes('/fcm/send/a'));
+
+    post(api, { action: 'batch', token: adminToken, ops: [{ op: 'insert', sheet: 'tasks', row: {
+        id: 'private-assignment', subteam_id: 'drive', title: 'Admin-only title',
+        admin_only: true, assignee: 'דנה', subtasks: '- [ ] private [@מנהלת]',
+    } }] });
+    assert.strictEqual(requests.length, 4, 'a private assignment notifies only its eligible active admin');
+    assert.ok(requests[3].options.payload.includes('/admin'));
+
+    post(api, { action: 'batch', token: adminToken, ops: [
+        { op: 'insert', sheet: 'tasks', row: {
+            id: 'public-then-private', subteam_id: 'drive', title: 'Private after batch', assignee: 'דנה',
+        } },
+        { op: 'update', sheet: 'tasks', id: 'public-then-private', fields: { admin_only: true } },
+    ] });
+    assert.strictEqual(requests.length, 4, 'the final private state also filters queued recipients');
+
+    responseStatus = 503;
+    const failedPushWrite = post(api, { action: 'batch', ops: [{
+        op: 'insert', sheet: 'tasks',
+        row: { id: 'push-failure', subteam_id: 'drive', title: 'Still saved', assignee: 'דנה' },
+    }] });
+    assert.strictEqual(failedPushWrite.results[0].id, 'push-failure');
+    assert.strictEqual(post(api, { action: 'board' }).tasks.find(taskRow => taskRow.id === 'push-failure').assignee, 'דנה');
+    assert.strictEqual(list.find(sheet => sheet.name === 'push_subscriptions').rows.length, 4,
+        'temporary sender failures retain subscriptions for future notifications');
+
+    responseStatus = 410;
+    post(api, { action: 'batch', ops: [{
+        op: 'insert', sheet: 'tasks',
+        row: { id: 'expired-endpoint', subteam_id: 'drive', title: 'No longer subscribed', assignee: 'דנה' },
+    }] });
+    assert.strictEqual(list.find(sheet => sheet.name === 'push_subscriptions').rows.length, 3,
+        'an expired endpoint is removed after the Worker reports 410');
+});
+
+test('scheduled deadline pushes run once per assigned person, task, and deadline', () => {
+    const list = [];
+    const requests = [];
+    const api = loadBackend(list, {
+        UrlFetchApp: {
+            fetch(url, options) {
+                requests.push(JSON.parse(options.payload));
+                return { getResponseCode: () => 201 };
+            },
+        },
+    });
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'people', row: { id: 'p1', name: 'דנה' } }],
+    });
+    const token = post(api, { action: 'login', id: 'p1', password: '' }).token;
+    api.scriptProps.PUSH_WORKER_URL = 'https://primo-push.workers.dev/send';
+    api.scriptProps.PUSH_WORKER_SECRET = 'server-only-secret';
+    api.scriptProps.PUSH_VAPID_PUBLIC_KEY = 'G'.repeat(87);
+    post(api, { action: 'push_subscription', token, subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/a',
+        keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+    } });
+    post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'tasks', row: {
+        id: 'due', subteam_id: 'drive', title: 'Deadline title',
+        deadline: '2026-01-04', assignee: 'דנה', done: false,
+    } }] });
+    const beforeReminders = requests.length;
+    assert.strictEqual(api.checkDeadlineReminders(new Date(2026, 0, 1)), 1);
+    assert.strictEqual(api.checkDeadlineReminders(new Date(2026, 0, 1)), 0);
+    const reminders = requests.slice(beforeReminders);
+    assert.strictEqual(reminders.length, 1);
+    assert.strictEqual(reminders[0].kind, 'deadline');
+    assert.strictEqual(JSON.stringify(reminders[0]).includes('Deadline title'), false);
+    const saved = list.find(sheet => sheet.name === 'push_reminders');
+    assert.strictEqual(saved.rows.length, 2, 'dedup state persists for the same person/task/deadline');
 });
 
 test('legacy people rows without auth columns stay readable', () => {

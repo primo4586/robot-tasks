@@ -13,10 +13,19 @@ function readAuth() {
     return null;
 }
 
+let pushTransition = 0;
+
 function setAuth(value) {
+    const previous = auth;
     auth = value || null;
+    let cleanup = Promise.resolve();
+    if (previous && (!auth || auth.token !== previous.token)) {
+        pushTransition++;
+        cleanup = clearPushSubscription(previous.token);
+    }
     if (auth) localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
     else localStorage.removeItem(AUTH_KEY);
+    return cleanup;
 }
 
 let auth = readAuth();
@@ -39,7 +48,9 @@ function tasksFor(subteamId) {
 
 function applyBoard(subteams, tasks, people) {
     state.subteams = subteams;
-    state.tasks = tasks;
+    state.tasks = isAdminSession() ? tasks : Object.fromEntries(
+        Object.entries(tasks).map(([id, list]) => [id, list.filter(task => !task.admin_only)])
+    );
     state.people = people || [];
     if (auth && auth.person) {
         const me = state.people.find(p => p.id === auth.person.id);
@@ -54,6 +65,24 @@ function applyBoard(subteams, tasks, people) {
 
 function cacheBoard() {
     Local.write({ subteams: state.subteams, tasks: state.tasks, people: state.people });
+}
+
+function hidePrivateTasks() {
+    let removed = false;
+    let editingPrivateTask = false;
+    Object.keys(state.tasks).forEach(id => {
+        const tasks = state.tasks[id];
+        if (tasks.some(task => task.admin_only)) removed = true;
+        if (editingTaskId && tasks.some(task => task.id === editingTaskId && task.admin_only)) {
+            editingPrivateTask = true;
+        }
+        state.tasks[id] = tasks.filter(task => !task.admin_only);
+    });
+    if (removed) {
+        if (editingPrivateTask) closeModal();
+        cacheBoard();
+        render();
+    }
 }
 
 let writeEpoch = 0;
@@ -76,10 +105,17 @@ function writeQueue(queue) {
     else localStorage.setItem(PENDING_KEY, JSON.stringify(queue));
 }
 
+function dropPrivateTaskOps() {
+    const queue = readQueue();
+    const kept = queue.filter(op => !isAdminOnlyTaskOp(op));
+    if (kept.length !== queue.length) writeQueue(kept);
+    return queue.length - kept.length;
+}
+
 async function refreshFromRemote() {
     if (readQueue().length > 0) return;
     const epoch = writeEpoch;
-    const data = await apiPost({ action: 'board' });
+    const data = await apiPost({ action: 'board', token: auth ? auth.token : '' });
     // A write may have started while this fetch was in flight; the answer
     // is then older than local state, so do not repaint over it.
     if (writeEpoch !== epoch || readQueue().length > 0) return;
@@ -105,6 +141,14 @@ function isSettingsOp(op) {
     return !!op && (op.sheet === 'people' || op.sheet === 'subteams');
 }
 
+function isAdminOnlyTaskOp(op) {
+    if (!op || op.sheet !== 'tasks') return false;
+    const marked = value => value === true || value === 'TRUE' || value === 'true';
+    if (marked(op._admin_only) || marked(op.row && op.row.admin_only) || marked(op.fields && op.fields.admin_only)) return true;
+    const id = String(op.id || (op.row && op.row.id) || '');
+    return Object.values(state.tasks).some(list => list.some(task => task.id === id && task.admin_only));
+}
+
 async function flushPending() {
     let warned = false;
     while (readQueue().length > 0) {
@@ -116,15 +160,21 @@ async function flushPending() {
             queue.splice(0, batch.length);
             writeQueue(queue);
         } catch (err) {
-            if (err && err.message === 'forbidden' && batch.some(isSettingsOp)) {
-                // A queued settings change made by a since-logged-out admin
-                // must not wedge task edits behind it.
+            if (err && err.message === 'forbidden' &&
+                batch.some(op => isSettingsOp(op) || isAdminOnlyTaskOp(op))) {
+                // Protected offline edits must not wedge public task edits behind them.
                 const rest = readQueue().slice(batch.length);
-                const kept = batch.filter(op => !isSettingsOp(op));
+                const kept = batch.filter(op => !isSettingsOp(op) && !isAdminOnlyTaskOp(op));
                 writeQueue(kept.concat(rest));
                 if (!warned) {
                     warned = true;
-                    alert('שינויי ההגדרות לא נשמרו כי נדרשת התחברות של חשבון מנהל/ת.');
+                    const hasSettings = batch.some(isSettingsOp);
+                    const hasPrivateTasks = batch.some(isAdminOnlyTaskOp);
+                    alert(hasSettings && hasPrivateTasks
+                        ? 'שינויי ההגדרות והמשימות למנהלים בלבד לא נשמרו כי נדרשת התחברות של חשבון מנהל/ת.'
+                        : hasPrivateTasks
+                            ? 'המשימות למנהלים בלבד לא נשמרו כי נדרשת התחברות של חשבון מנהל/ת.'
+                            : 'שינויי ההגדרות לא נשמרו כי נדרשת התחברות של חשבון מנהל/ת.');
                 }
                 continue;
             }
@@ -162,7 +212,14 @@ function commit(ops) {
     if (!configured || !ops || ops.length === 0) return;
     writeEpoch++;
     const queue = readQueue();
-    queue.push(...ops);
+    queue.push(...ops.map(op => {
+        if (!op || op.sheet !== 'tasks') return op;
+        const id = String(op.id || (op.row && op.row.id) || '');
+        const task = Object.values(state.tasks).flat().find(item => item.id === id);
+        return isAdminOnlyTaskOp(op) || (task && task.admin_only)
+            ? Object.assign({}, op, { _admin_only: true })
+            : op;
+    }));
     writeQueue(queue);
     syncNow();
 }
@@ -176,7 +233,7 @@ function hasActiveAdmin() {
 }
 
 function isAdminSession() {
-    return !!(auth && auth.person && auth.person.is_admin);
+    return !!(auth && auth.person && isActiveAdmin(auth.person));
 }
 
 function canManageSettings() {
@@ -235,6 +292,11 @@ async function saveUserAuth(person, changes) {
         if (auth && auth.person && auth.person.id === person.id) {
             setAuth({ token: auth.token, person: Object.assign({}, auth.person, updated) });
         }
+        if (!isAdminSession()) {
+            if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר לאחר שינוי ההרשאה.');
+            hidePrivateTasks();
+            if (subteamModal.classList.contains('active')) closeSubteamModal();
+        }
         return updated;
     } catch (err) {
         const code = err && err.message;
@@ -251,15 +313,40 @@ async function refreshSession() {
         if (!data.person) {
             const wasOpen = subteamModal.classList.contains('active');
             setAuth(null);
+            if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר לאחר שההרשאה הסתיימה.');
+            hidePrivateTasks();
             if (wasOpen) closeSubteamModal();
         } else {
             setAuth({ token: auth.token, person: data.person });
+            if (!isAdminSession()) {
+                if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר לאחר שינוי ההרשאה.');
+                hidePrivateTasks();
+                if (subteamModal.classList.contains('active')) closeSubteamModal();
+            }
         }
     } catch (e) {
         // Offline: keep the local session until the network returns.
     }
     renderAuthUI();
+    updateNotificationsButton();
 }
+
+window.addEventListener('storage', e => {
+    if (e.key !== AUTH_KEY) return;
+    const previousAuth = auth;
+    auth = readAuth();
+    if (previousAuth && (!auth || auth.token !== previousAuth.token)) {
+        pushTransition++;
+        clearPushSubscription(previousAuth.token);
+    }
+    if (!isAdminSession()) {
+        if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר לאחר היציאה.');
+        hidePrivateTasks();
+    }
+    renderAuthUI();
+    updateNotificationsButton();
+    syncNow();
+});
 
 function renderTabs() {
     const tabs = document.getElementById('subteam-tabs');
@@ -369,6 +456,7 @@ function taskItem(task, index) {
     title.className = 'task-title';
     title.textContent = task.title;
     head.appendChild(title);
+    if (task.admin_only) head.appendChild(createAdminOnlyBadge());
 
     const subItems = parseSubtasks(task.subtasks);
     const hasDetail = subItems.length > 0 || !!task.description;
@@ -488,12 +576,12 @@ function taskItem(task, index) {
     return item;
 }
 
-function addTask(title, deadline, description, subtasks, tags, tagColors, assignee) {
+function addTask(title, deadline, description, subtasks, tags, tagColors, assignee, adminOnly) {
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
         description: description || '', subtasks: subtasks || '',
-        tags: tags || '', tag_colors: tagColors || '', assignee: assignee || '',
+        tags: tags || '', tag_colors: tagColors || '', assignee: assignee || '', admin_only: !!adminOnly,
     };
     tasks.push(task);
     cacheBoard();
@@ -504,7 +592,7 @@ function addTask(title, deadline, description, subtasks, tags, tagColors, assign
         row: {
             id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '',
             done: false, sort: task.sort, description: task.description, subtasks: task.subtasks,
-            tags: task.tags, tag_colors: task.tag_colors, assignee: task.assignee,
+            tags: task.tags, tag_colors: task.tag_colors, assignee: task.assignee, admin_only: task.admin_only,
         },
     }]);
 }
@@ -533,7 +621,7 @@ function deleteTask(index) {
     const [task] = tasks.splice(index, 1);
     cacheBoard();
     render();
-    commit([{ op: 'delete', sheet: 'tasks', id: task.id }]);
+    commit([{ op: 'delete', sheet: 'tasks', id: task.id, _admin_only: task.admin_only }]);
 }
 
 function reorderTask(fromIndex, toIndex) {
@@ -637,7 +725,7 @@ function renderSubteamRows() {
             renderSubteamRows();
             commit([
                 { op: 'delete', sheet: 'subteams', id: subteam.id },
-                ...removedTasks.map(t => ({ op: 'delete', sheet: 'tasks', id: t.id })),
+                ...removedTasks.map(t => ({ op: 'delete', sheet: 'tasks', id: t.id, _admin_only: t.admin_only })),
             ]);
         });
 
@@ -755,6 +843,8 @@ function renderPeopleRows() {
             commit(ops);
             if (wasMe) {
                 setAuth(null);
+                if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר לאחר מחיקת החשבון.');
+                hidePrivateTasks();
                 closeSubteamModal();
             }
         });
@@ -922,9 +1012,14 @@ document.getElementById('auth-btn').addEventListener('click', () => {
         return;
     }
     const token = auth.token;
-    setAuth(null);
+    const cleanup = setAuth(null);
+    if (dropPrivateTaskOps()) alert('שינויים שלא הסתנכרנו במשימות למנהלים בלבד הוסרו מהמכשיר ביציאה.');
+    hidePrivateTasks();
+    if (subteamModal.classList.contains('active')) closeSubteamModal();
     renderAuthUI();
-    apiPost({ action: 'logout', token }).catch(() => {});
+    updateNotificationsButton();
+    syncNow();
+    cleanup.then(() => apiPost({ action: 'logout', token })).catch(() => {});
 });
 
 document.getElementById('login-close').addEventListener('click', closeLoginModal);
@@ -937,8 +1032,8 @@ loginForm.addEventListener('submit', async e => {
     e.preventDefault();
     const id = document.getElementById('login-person').value;
     const password = document.getElementById('login-password').value;
-    if (!id || !password) {
-        setLoginError('בחרו את השם והזינו סיסמה.');
+    if (!id) {
+        setLoginError('בחרו את השם שלכם.');
         return;
     }
     const submit = document.getElementById('login-submit');
@@ -948,13 +1043,153 @@ loginForm.addEventListener('submit', async e => {
         setAuth({ token: data.token, person: data.person });
         closeLoginModal();
         renderAuthUI();
+        updateNotificationsButton();
+        syncNow();
     } catch (err) {
         const code = err && err.message;
-        setLoginError(code === 'no_password' ? 'עדיין לא הוגדרה סיסמה למשתמש הזה.' : 'סיסמה שגויה. נסו שוב.');
+        setLoginError(code === 'no_password'
+            ? 'לחשבון הזה אין סיסמה. השאירו את השדה ריק כדי להתחבר.'
+            : code === 'password_required'
+                ? 'לחשבון מנהל/ת חייבת להיות סיסמה.'
+                : 'סיסמה שגויה. נסו שוב.');
     } finally {
         submit.disabled = false;
     }
 });
+
+const notificationsButton = document.getElementById('notifications-btn');
+
+function supportsPushNotifications() {
+    return configured && !!auth && typeof Notification !== 'undefined' &&
+        'serviceWorker' in navigator && 'PushManager' in window;
+}
+
+function hasSecurePushContext() {
+    return window.isSecureContext &&
+        (location.protocol === 'https:' || location.hostname === 'localhost');
+}
+
+async function getPushRegistration() {
+    if (!hasSecurePushContext()) throw new Error('secure_context_required');
+    const registration = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    if (registration.active) return registration;
+    let timer;
+    try {
+        return await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('service_worker_timeout')), 10000);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function decodePushKey(value) {
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+    return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+
+async function updateNotificationsButton() {
+    if (!notificationsButton) return;
+    notificationsButton.hidden = !supportsPushNotifications();
+    if (notificationsButton.hidden) return;
+    if (!hasSecurePushContext()) {
+        notificationsButton.disabled = true;
+        notificationsButton.textContent = '🔔 נדרשת כתובת HTTPS';
+        return;
+    }
+    try {
+        const registration = await getPushRegistration();
+        const subscription = await registration.pushManager.getSubscription();
+        const denied = Notification.permission === 'denied';
+        notificationsButton.disabled = denied;
+        notificationsButton.textContent = denied
+            ? '🔔 ההתראות חסומות בדפדפן'
+            : subscription ? '🔕 כיבוי התראות' : '🔔 הפעלת התראות';
+    } catch (error) {
+        notificationsButton.disabled = false;
+        notificationsButton.textContent = '🔔 התראות לא זמינות · ניסיון חוזר';
+    }
+}
+
+function removePushSubscription(token, subscription) {
+    const server = configured && token
+        ? apiPost({ action: 'push_unsubscribe', token, endpoint: subscription.endpoint })
+            .then(() => true).catch(() => false)
+        : Promise.resolve(false);
+    const local = subscription.unsubscribe().catch(() => false);
+    return { server, local };
+}
+
+function clearPushSubscription(token) {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    return navigator.serviceWorker.getRegistration()
+        .then(registration => registration && registration.pushManager.getSubscription())
+        .then(subscription => {
+            if (!subscription) return;
+            const removal = removePushSubscription(token, subscription);
+            return Promise.all([removal.local, removal.server]);
+        })
+        .catch(() => {});
+}
+
+async function togglePushNotifications() {
+    if (!auth || notificationsButton.disabled) return;
+    const token = auth.token;
+    const transition = pushTransition;
+    let stage = 'service_worker';
+    notificationsButton.disabled = true;
+    try {
+        const registration = await getPushRegistration();
+        const existing = await registration.pushManager.getSubscription();
+        if (existing) {
+            const removal = removePushSubscription(token, existing);
+            await removal.local;
+            removal.server.then(ok => {
+                if (!ok) alert('ההתראות כובו במכשיר, אך לא הצלחנו להסיר את המנוי מהשרת. הוא יימחק בניסיון השליחה הבא.');
+            });
+        } else {
+            stage = 'push_config';
+            const config = await apiPost({ action: 'push_config', token });
+            if (!auth || auth.token !== token || transition !== pushTransition) return;
+            stage = 'permission';
+            let permission = Notification.permission;
+            if (permission === 'default') permission = await Notification.requestPermission();
+            if (permission !== 'granted') throw new Error('permission_denied');
+            if (!auth || auth.token !== token || transition !== pushTransition) return;
+            stage = 'browser_subscription';
+            const subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: decodePushKey(config.publicKey),
+            });
+            try {
+                stage = 'save_subscription';
+                await apiPost({
+                    action: 'push_subscription',
+                    token,
+                    subscription: subscription.toJSON(),
+                });
+            } catch (error) {
+                await subscription.unsubscribe();
+                throw error;
+            }
+            if (!auth || auth.token !== token || transition !== pushTransition) {
+                const removal = removePushSubscription(token, subscription);
+                await Promise.all([removal.local, removal.server]);
+            }
+        }
+    } catch (error) {
+        alert(notificationErrorMessage(error, stage));
+    } finally {
+        notificationsButton.disabled = false;
+        updateNotificationsButton();
+    }
+}
+
+notificationsButton.addEventListener('click', togglePushNotifications);
 
 const modal = document.getElementById('task-modal');
 const form = document.getElementById('task-form');
@@ -989,6 +1224,8 @@ function openTaskModal(task) {
     editingTaskId = task ? task.id : null;
     document.getElementById('task-modal-title').textContent = task ? 'עריכת משימה' : 'משימה חדשה';
     document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
+    document.getElementById('task-admin-only-group').hidden = !isAdminSession();
+    document.getElementById('task-admin-only').checked = !!(task && task.admin_only);
     document.getElementById('task-title').value = task ? task.title : '';
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
     fillAssigneeSelect(document.getElementById('task-assignee'), task ? task.assignee : '');
@@ -1171,9 +1408,11 @@ form.addEventListener('submit', e => {
     const subtasks = serializeSubtasks(modalSubtasks.filter(s => s.text.trim()));
     const tagData = serializeTagEntries(modalTags);
     const assignee = document.getElementById('task-assignee').value;
+    const adminOnly = isAdminSession() && document.getElementById('task-admin-only').checked;
     if (editingTaskId) {
         const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
         if (task) {
+            const wasAdminOnly = task.admin_only;
             task.title = title;
             task.deadline = deadline || null;
             task.description = description;
@@ -1181,15 +1420,17 @@ form.addEventListener('submit', e => {
             task.tags = tagData.tags;
             task.tag_colors = tagData.tag_colors;
             task.assignee = assignee;
+            task.admin_only = adminOnly;
             cacheBoard();
             render();
             commit([{
                 op: 'update', sheet: 'tasks', id: task.id,
-                fields: { title, deadline: task.deadline || '', description, subtasks, tags: tagData.tags, tag_colors: tagData.tag_colors, assignee },
+                _admin_only: wasAdminOnly || adminOnly,
+                fields: { title, deadline: task.deadline || '', description, subtasks, tags: tagData.tags, tag_colors: tagData.tag_colors, assignee, admin_only: adminOnly },
             }]);
         }
     } else {
-        addTask(title, deadline, description, subtasks, tagData.tags, tagData.tag_colors, assignee);
+        addTask(title, deadline, description, subtasks, tagData.tags, tagData.tag_colors, assignee, adminOnly);
     }
     closeModal();
 });
@@ -1213,6 +1454,7 @@ async function init() {
     await Promise.all([syncNow(), refreshSession()]);
     if (!cached && !boardLoaded) renderStartupError();
     renderAuthUI();
+    updateNotificationsButton();
 }
 
 if (!configured) {

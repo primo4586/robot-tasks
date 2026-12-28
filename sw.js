@@ -1,7 +1,7 @@
 // Offline shell cache. Network-first so online visitors always get the fresh
 // page; the cache is only the fallback when the network is unavailable.
 // Bump SW_VERSION together with ?v=N on both pages (see AGENTS.md rule 7).
-const SW_VERSION = 22;
+const SW_VERSION = 28;
 const CACHE = 'frc4586-shell-v' + SW_VERSION;
 const ASSETS = [
     './',
@@ -55,4 +55,24 @@ self.addEventListener('fetch', event => {
                 return Response.error();
             })
     );
+});
+
+self.addEventListener('push', event => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch (e) {}
+    const deadline = data.kind === 'deadline';
+    event.waitUntil(self.registration.showNotification('Primo · משימות', {
+        body: deadline ? 'יש לך משימה שמתקרבת למועד היעד.' : 'הוקצתה לך משימה חדשה בלוח.',
+        icon: 'logo.png',
+        data: { url: './' },
+    }));
+});
+
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+        const client = clients.find(item => item.url.startsWith(self.registration.scope));
+        if (client) return client.focus();
+        return self.clients.openWindow('./');
+    }));
 });

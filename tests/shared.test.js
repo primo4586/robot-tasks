@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, notificationErrorMessage, normalizeRow, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
         sandbox
     );
     return sandbox.__api;
@@ -91,6 +91,18 @@ test('apiPost aborts a request that never answers', async () => {
     await assert.rejects(api.apiPost({ action: 'board' }, 20), /abort/i);
 });
 
+test('notification setup failures identify the failing stage and tell the user what to fix', () => {
+    const { notificationErrorMessage } = loadShared();
+    assert.match(notificationErrorMessage({ message: 'unknown_action' }), /Code\.gs/);
+    assert.match(notificationErrorMessage({ message: 'push_not_configured' }), /Cloudflare Worker/);
+    assert.match(notificationErrorMessage({ name: 'InvalidAccessError' }), /VAPID/);
+    assert.match(notificationErrorMessage({ name: 'AbortError' }), /לא הגיב/);
+    assert.match(notificationErrorMessage({ name: 'TypeError' }, 'browser_subscription'), /מפתח VAPID/);
+    assert.match(notificationErrorMessage({ name: 'TypeError' }, 'push_config'), /שרת ההתראות/);
+    assert.match(notificationErrorMessage({ name: 'TypeError' }, 'save_subscription'), /שרת ההתראות/);
+    assert.match(notificationErrorMessage({ name: 'TypeError' }, 'service_worker'), /\(TypeError:service_worker\)/);
+});
+
 test('normalizeRow coerces sheet strings to stable types', () => {
     const api = loadShared();
     const row = api.normalizeRow({ id: 7, subteam_id: 'm', title: 'x', deadline: '', done: 1, sort: '3' });
@@ -106,12 +118,14 @@ test('normalizeRow coerces sheet strings to stable types', () => {
     assert.strictEqual(row.tags, '');
     assert.strictEqual(row.tag_colors, '');
     assert.strictEqual(row.assignee, '');
+    assert.strictEqual(row.admin_only, false);
     const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}', assignee: ' דנה ' });
     assert.strictEqual(rich.description, '**hi**');
     assert.strictEqual(rich.subtasks, '- [ ] a');
     assert.strictEqual(rich.tags, 'דחוף, מכני');
     assert.strictEqual(rich.tag_colors, '{"דחוף":"red"}');
     assert.strictEqual(rich.assignee, 'דנה');
+    assert.strictEqual(api.normalizeRow({ admin_only: 'TRUE' }).admin_only, true);
 });
 
 test('normalizePeople sorts, trims and drops blank rows', () => {

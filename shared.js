@@ -73,6 +73,48 @@ async function apiPost(payload, timeoutMs = 15000) {
     }
 }
 
+function notificationErrorMessage(error, stage) {
+    const code = error && error.message;
+    const name = error && error.name;
+    if (code === 'permission_denied' || name === 'NotAllowedError') {
+        return 'ההתראות לא הופעלו. אפשר לאשר אותן בהגדרות הדפדפן.';
+    }
+    if (code === 'secure_context_required') {
+        return 'התראות דורשות אתר מאובטח בכתובת HTTPS.';
+    }
+    if (code === 'service_worker_timeout') {
+        return 'ההתראות לא הופעלו כי רכיב השירות לא נטען. רעננו את האתר ונסו שוב.';
+    }
+    if (code === 'unknown_action') {
+        return 'שרת ההתראות עדיין לא עודכן. פרסמו גרסה חדשה של Code.gs באפליקציית Apps Script.';
+    }
+    if (code === 'push_not_configured') {
+        return 'התראות עדיין לא הוגדרו. בדקו את Cloudflare Worker ואת Script Properties.';
+    }
+    if (code === 'bad_request' || name === 'InvalidAccessError') {
+        return 'פרטי VAPID אינם תקינים או שאינם תואמים בין האתר ל-Worker.';
+    }
+    if (code === 'forbidden') {
+        return 'צריך להתחבר מחדש כדי לנהל התראות.';
+    }
+    if (name === 'InvalidStateError') {
+        return 'רכיב ההתראות עדיין נטען. רעננו את האתר ונסו שוב.';
+    }
+    if (name === 'AbortError' || name === 'NetworkError') {
+        return 'שירות ההתראות לא הגיב. בדקו חיבור ונסו שוב.';
+    }
+    if (name === 'TypeError' && stage === 'browser_subscription') {
+        return 'הדפדפן דחה את מפתח ההתראות. בדקו שמפתח VAPID הציבורי והפרטי תואמים.';
+    }
+    if (name === 'TypeError' && (stage === 'push_config' || stage === 'save_subscription')) {
+        return 'לא הצלחנו להתחבר לשרת ההתראות. בדקו את החיבור ואת פרסום Code.gs.';
+    }
+    const diagnostic = [name, stage].filter(Boolean).join(':') ||
+        (typeof code === 'string' && /^[a-z_]+$/.test(code) ? code : '');
+    return 'לא הצלחנו לעדכן את ההתראות. בדקו חיבור והרשאות ונסו שוב.' +
+        (diagnostic ? ' (' + diagnostic + ')' : '');
+}
+
 function normalizeRow(row) {
     return {
         id: String(row.id),
@@ -86,6 +128,7 @@ function normalizeRow(row) {
         tags: row.tags ? String(row.tags) : '',
         tag_colors: row.tag_colors ? String(row.tag_colors) : '',
         assignee: row.assignee ? String(row.assignee).trim() : '',
+        admin_only: row.admin_only === true || row.admin_only === 'TRUE' || row.admin_only === 'true',
     };
 }
 
@@ -331,6 +374,13 @@ function createAssigneeBadge(name) {
     badge.className = 'assignee-badge';
     badge.title = 'אחראי/ת: ' + text;
     badge.textContent = '👤 ' + text;
+    return badge;
+}
+
+function createAdminOnlyBadge() {
+    const badge = document.createElement('span');
+    badge.className = 'admin-only-badge';
+    badge.textContent = '🔒 מנהלים בלבד';
     return badge;
 }
 

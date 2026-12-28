@@ -62,14 +62,19 @@ A Google Sheet behind an Apps Script web app is the single source of truth.
     against the live backend (or the local mock when exercising writes), not
     just "the code looks right". A change is not done until someone has seen
     it work.
-12. **Auth gates settings and accounts, not tasks.** Admin accounts (people
+12. **Auth gates settings, accounts, and private tasks.** Admin accounts (people
     with a password and `is_admin`) see the settings UI; account/people/
     subteam writes require an admin session once an active admin exists
     (bootstrap is open until then). Keep every write going through the API
     (no client-side trust), keep passwords salted/hashed server-side, and
-    never send hashes/salts or plaintext passwords to the frontend. Tasks
-    stay open to everyone on purpose; do not add login walls to task editing
-    or the dashboard without being asked.
+    never send hashes/salts or plaintext passwords to the frontend. Public
+    tasks stay open to everyone; an `admin_only` task is readable and writable
+    only with an active admin session, enforced by the backend board and batch
+    actions. A passwordless login is allowed only for a non-admin account with
+    no password hash; accounts with hashes and admins must use passwords.
+    Keep the Web Push shared secret and VAPID private key server-side; only the
+    public VAPID key may reach the browser. Do not add a login wall to public
+    task editing or the dashboard.
 
 ## Workflow for every change
 

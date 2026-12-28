@@ -131,6 +131,9 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   sits under the title row before the tags; on a subtask row it sits after
   the text. It never uses urgency or tag colors, and the task-level badge is
   visible while the card is collapsed.
+- **Admin-only badge:** small neutral `#e9edf5` pill reading `🔒 מנהלים בלבד`
+  on private mission cards and dashboard rows. It identifies the visibility
+  rule without introducing a second accent or urgency color.
 - **Card description (manage page):** the rendered description
   (`.task-description`) sits under the checklist inside `.task-body`, in
   `--ink-soft`, bullets indented on the inline start.
@@ -152,7 +155,9 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   select + delete button per row, with the add button and the same count style
   below. The select defaults to `לא משויך/ת` and lists the managed people.
   The task modal also has a full-width `אחראי/ת` select after the deadline.
-  Selects shrink so a row fits a 390px phone.
+  Selects shrink so a row fits a 390px phone. Admin sessions also see a
+  checkbox labeled `משימה למנהלים בלבד` with a short explanation; others
+  don't see the control.
 - **Corner buttons:** two translucent-white pills on the navy header, fixed
   top corners: ⚙️ ניהול at the top-left (`left: 14px`) and auth at the
   top-right (`right: 14px`). The auth pill reads `🔑 התחברות` when signed out
@@ -161,10 +166,16 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   either pill. Only admins (or everyone during first-admin bootstrap) get the
   manage pill.
 - **Login modal:** standard modal card (bottom sheet on phones) titled
-  `התחברות`: person select (`מי אתם?`), password input (`סיסמה`), inline
-  `.form-error` message in the overdue red `#c62828`, secondary `ביטול` and
+  `התחברות`: person select (`מי אתם?`), optional password input, short hint
+  that accounts without a password leave it blank, inline `.form-error`
+  message in the overdue red `#c62828`, secondary `ביטול` and
   primary `התחברות` buttons. Errors stay inline inside the modal; wrong
-  password and no-password-yet each get a plain Hebrew sentence.
+  password and a password entered for a passwordless account each get a
+  plain Hebrew sentence.
+- **Notifications:** a secondary button below the task list appears for a
+  signed-in user when browser push is available. It toggles between
+  `🔔 הפעלת התראות` and `🔕 כיבוי התראות`; permission is requested only after
+  the user chooses to enable it. No task-specific content appears in a push.
 - **Management modal:** title `ניהול`, two sections separated by a hairline:
   `תת-צוותים` and `חברי צוות`. Both use the same input + delete row and
   add-input + button pattern. The modal scrolls vertically when the list
@@ -180,7 +191,8 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   row and its details; tapping the row or the bar expands the read-only
   checklist (same panel style) and full description inline, below the bar.
   No popup. Rows without either stay inert. Everything on the dashboard is
-  read-only.
+  read-only. Private missions are returned only to an active admin session;
+  the signed-in admin's dashboard includes them with the same neutral badge.
 - **Stats strip:** four white cards — active (navy), overdue (red), due soon
   (orange), done (green). Big number and label share one baseline row.
 - **Column header:** subteam name + count badge (navy pill), then a progress

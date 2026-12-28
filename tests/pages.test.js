@@ -75,3 +75,32 @@ test('app.js paints the cached board before the first remote fetch', () => {
     assert.ok(fetchAt !== -1, 'init should refresh from remote');
     assert.ok(cacheAt < fetchAt, 'init must paint from cache before awaiting the network');
 });
+
+test('service worker shell is complete and matches the page asset version', () => {
+    const pages = ['index.html', 'dashboard.html'];
+    const versions = new Set();
+    for (const f of pages) {
+        for (const m of read(f).matchAll(/\?v=(\d+)/g)) versions.add(m[1]);
+    }
+    assert.strictEqual(versions.size, 1);
+    const sw = read('sw.js');
+    const swVersion = (sw.match(/const SW_VERSION = (\d+);/) || [])[1];
+    assert.strictEqual(swVersion, [...versions][0], 'SW_VERSION must match the page asset version');
+    for (const asset of ['index.html', 'dashboard.html', 'logo.png']) {
+        assert.ok(sw.includes("'" + asset + "'"), 'sw.js shell list missing ' + asset);
+    }
+    for (const asset of ['styles.css', 'shared.js', 'app.js', 'dashboard.js']) {
+        assert.ok(sw.includes("'" + asset + "?v=' + SW_VERSION"), 'sw.js shell list missing ' + asset);
+    }
+});
+
+test('both pages refresh immediately when the connection returns', () => {
+    assert.match(read('app.js'), /addEventListener\('online'/);
+    assert.match(read('dashboard.js'), /addEventListener\('online'/);
+    assert.match(read('shared.js'), /serviceWorker\.register\('sw\.js'/);
+});
+
+test('both pages have an offline notice element', () => {
+    assert.match(read('index.html'), /id="offline-note"/);
+    assert.match(read('dashboard.html'), /id="dash-error"/);
+});

@@ -328,6 +328,13 @@ header h1 {
     transform: scale(1.1);
 }
 
+.manage-corner-btn:disabled,
+.task-actions button:disabled {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
+}
+
 .drag-handle {
     cursor: move;
     color: #9aa4b2;
@@ -853,14 +860,22 @@ header h1 {
     text-decoration: underline;
 }
 
-.dash-error {
-    max-width: 1600px;
-    margin: 0 auto 14px;
+.dash-error,
+.offline-note {
     background: rgba(255, 255, 255, 0.92);
     color: #c62828;
     border-radius: 10px;
     padding: 10px 16px;
     font-weight: 500;
+}
+
+.dash-error {
+    max-width: 1600px;
+    margin: 0 auto 14px;
+}
+
+.offline-note {
+    margin: 0 0 16px;
 }
 
 .dash-grid {

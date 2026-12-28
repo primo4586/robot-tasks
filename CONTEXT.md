@@ -1,20 +1,18 @@
 # CONTEXT.md — living context
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28.
 
 This file is the app's shared memory: what exists now, how it is wired, and
 why the decisions were made. Read it before changing anything; update it in
 the same push as any change to architecture, behavior, or decisions. Rules
 for keeping it honest are at the bottom.
 
-## Current state (2026-12-27)
+## Current state (2026-12-28)
 
-- Live board: 7 subteams, 9 tasks (2 done, 1 with a deadline). Untouched by
-  the description/subtasks branch until it ships; the Sheet migrates itself
-  on the first write after deploy.
-- Asset version: `v=14` on every served asset (live site was `v=9` before
-  this deploy).
-- Tests: 28 passing (`node --test`); CI green on `main`.
+- Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
+- Asset version: `v=15` on every served asset, matching `SW_VERSION = 15`
+  in `sw.js`.
+- Tests: 31 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -27,18 +25,28 @@ Static site. No build step, no dependencies.
 |---|---|
 | `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, subteam manager |
 | `dashboard.html` / `dashboard.js` | Read-only wall dashboard: stats strip + one column per subteam |
-| `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency helpers, `apiPost` |
+| `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency helpers, `apiPost`, service worker registration |
+| `sw.js` | Service worker: network-first app-shell cache so both pages open offline; `SW_VERSION` must match `?v=N` |
 | `styles.css` | All styles for both pages (visual contract: `DESIGN.md`) |
 | `Code.gs` | Google Apps Script backend, pasted into the team's Sheet |
 | `mock-server.js` | DEV ONLY, never served or linked: serves the pages and runs the real `Code.gs` in memory (fake SpreadsheetApp), rewriting `API_URL` to `/api` so writes can be tested without touching the live Sheet |
 | `tests/` | node:test suite: shared logic, backend stub, page wiring |
 | `.github/workflows/ci.yml` | Runs `node --test` on every push and PR |
 
-Data flow: a page loads → paints the cached board from localStorage
+Data flow: a page loads → service worker serves the app shell from cache if
+the network is down → the page paints the cached board from localStorage
 instantly → fetches `board` from the Apps Script URL → renders and rewrites
 the cache. Both pages poll every 10 seconds. Writes go through a single
 `batch` POST (insert/update/delete ops), then re-render. First visit with no
 cache shows a spinner; a failed first fetch shows an error with retry.
+
+Offline: both pages listen to `offline`/`online`. While offline they keep
+showing the cached board and a notice; the manage page is read-only (controls
+disabled and handlers guarded). Polling pauses while `navigator.onLine` is
+false, and the `online` event refreshes immediately. If a write fails, the
+page rolls back to the last synced snapshot, shows the offline notice, and
+re-enables editing once a fetch succeeds. The service worker caches only
+same-origin GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
@@ -58,6 +66,17 @@ cache shows a spinner; a failed first fetch shows an error with retry.
 
 ## Decision log (newest first)
 
+- **2026-12-28 — Offline mode (read-only).** User asked for the app to keep
+  showing tasks with no connection and update when it returns. The board was
+  already cached in localStorage; added `sw.js` (network-first shell cache,
+  registered from `shared.js`) so the pages themselves open offline. Both
+  pages show one shared notice while offline and refresh immediately on the
+  `online` event. Manage page mutations are disabled offline and failed
+  writes roll back to the last synced snapshot rather than leaving unsaved
+  optimistic state; no queued offline edits (deliberate). Assets bumped to
+  `v=15`, matching `SW_VERSION = 15`. Verified in Chrome via CDP against
+  `mock-server.js`: offline drop, offline reload, reconnect sync on both
+  pages.
 - **2026-12-27 — Merge with main + editor markup restored.** Merging
   `origin/main`'s faster-open changes resolved `index.html` from main,
   which dropped the description/subtasks editor fields; live verification
@@ -161,6 +180,12 @@ cache shows a spinner; a failed first fetch shows an error with retry.
   plain text rather than failing.
 - **Cache paint can be briefly stale** after load; the network answer
   replaces it. Accepted trade for instant paint.
+- **Offline is read-only.** No edits are queued; controls are disabled
+  offline and a failed write reverts to the last synced snapshot.
+- **First-ever visit needs a connection.** The service worker can only serve
+  the shell after one online visit; with no cached board either, offline
+  startup shows the error/retry state. Google Fonts also fall back to system
+  fonts offline.
 
 ## Keeping this file honest
 

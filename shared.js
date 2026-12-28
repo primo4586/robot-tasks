@@ -24,6 +24,14 @@ function createBoardCache(storage, key) {
     };
 }
 
+// Cache the app shell so both pages can open without a network connection;
+// board data already lives in the localStorage cache.
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    });
+}
+
 function newId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }

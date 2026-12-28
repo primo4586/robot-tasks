@@ -2,6 +2,7 @@ const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
 const POLL_MS = 10000;
 
 const Local = createBoardCache(localStorage, 'frc4586-tasks');
+let offline = false;
 
 const state = {
     subteams: [],
@@ -32,6 +33,31 @@ function cacheBoard() {
 
 let pendingCommits = 0;
 let writeEpoch = 0;
+let lastSynced = null;
+
+function snapshotBoard() {
+    return JSON.stringify({ subteams: state.subteams, tasks: state.tasks });
+}
+
+function restoreSyncedBoard() {
+    if (!lastSynced) return;
+    const data = JSON.parse(lastSynced);
+    applyBoard(data.subteams, data.tasks);
+    cacheBoard();
+    render();
+}
+
+function applyOfflineUI() {
+    document.getElementById('offline-note').hidden = !offline;
+    document.getElementById('manage-btn').disabled = offline;
+}
+
+function setOfflineState(value) {
+    if (offline === value) return;
+    offline = value;
+    applyOfflineUI();
+    render();
+}
 
 async function refreshFromRemote() {
     if (pendingCommits > 0) return;
@@ -53,6 +79,11 @@ async function refreshFromRemote() {
         .map(s => ({ id: String(s.id), name: String(s.name) }));
     applyBoard(subteams, tasks);
     cacheBoard();
+    lastSynced = snapshotBoard();
+    if (offline) {
+        offline = false;
+        applyOfflineUI();
+    }
     render();
 }
 
@@ -68,8 +99,13 @@ async function commit(ops) {
     }
     pendingCommits--;
     if (failed) {
+        restoreSyncedBoard();
+        setOfflineState(true);
         alert('לא הצלחנו לשמור בלוח המשותף. מוצג הנתון מסנכרון האחרון.');
-        try { await refreshFromRemote(); } catch (e2) {}
+        try { await refreshFromRemote(); } catch (e2) { setOfflineState(true); }
+    } else {
+        lastSynced = snapshotBoard();
+        setOfflineState(false);
     }
 }
 
@@ -93,7 +129,7 @@ function render() {
     if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = 'משימות ' + subteam.name;
-    document.getElementById('add-task-btn').disabled = false;
+    document.getElementById('add-task-btn').disabled = offline;
 
     renderTabs();
 
@@ -156,7 +192,7 @@ function renderStartupError() {
 function taskItem(task, index) {
     const item = document.createElement('div');
     item.className = 'task-item' + (task.done ? ' completed' : '');
-    item.draggable = true;
+    item.draggable = !offline;
     item.dataset.index = index;
 
     const handle = document.createElement('span');
@@ -167,6 +203,7 @@ function taskItem(task, index) {
     checkbox.type = 'checkbox';
     checkbox.className = 'task-checkbox';
     checkbox.checked = task.done;
+    checkbox.disabled = offline;
     checkbox.addEventListener('change', () => toggleTask(index));
 
     const content = document.createElement('div');
@@ -191,11 +228,13 @@ function taskItem(task, index) {
     const editBtn = document.createElement('button');
     editBtn.textContent = '✏️';
     editBtn.title = 'עריכת משימה';
+    editBtn.disabled = offline;
     editBtn.addEventListener('click', () => openTaskModal(task));
 
     const deleteBtn = document.createElement('button');
     deleteBtn.textContent = '🗑️';
     deleteBtn.title = 'מחיקת משימה';
+    deleteBtn.disabled = offline;
     deleteBtn.addEventListener('click', () => deleteTask(index));
 
     actions.appendChild(editBtn);
@@ -240,6 +279,7 @@ function taskItem(task, index) {
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
                 cb.checked = sub.done;
+                cb.disabled = offline;
                 cb.addEventListener('change', () => toggleSubtask(task, i));
                 const txt = document.createElement('span');
                 txt.textContent = sub.text;
@@ -292,6 +332,7 @@ function taskItem(task, index) {
 }
 
 function addTask(title, deadline, description, subtasks) {
+    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
@@ -311,6 +352,7 @@ function addTask(title, deadline, description, subtasks) {
 }
 
 function toggleTask(index) {
+    if (offline) return;
     const task = tasksFor(state.activeSubteam)[index];
     task.done = !task.done;
     cacheBoard();
@@ -319,6 +361,7 @@ function toggleTask(index) {
 }
 
 function toggleSubtask(task, itemIndex) {
+    if (offline) return;
     const items = parseSubtasks(task.subtasks);
     if (!items[itemIndex]) return;
     items[itemIndex].done = !items[itemIndex].done;
@@ -329,6 +372,7 @@ function toggleSubtask(task, itemIndex) {
 }
 
 function deleteTask(index) {
+    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     if (!confirm('למחוק את המשימה?')) return;
     const [task] = tasks.splice(index, 1);
@@ -338,6 +382,7 @@ function deleteTask(index) {
 }
 
 function reorderTask(fromIndex, toIndex) {
+    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     if (fromIndex === toIndex || toIndex < 0 || toIndex >= tasks.length) return;
     const [moved] = tasks.splice(fromIndex, 1);
@@ -364,6 +409,7 @@ function onDragOver(e) {
 
 function onDrop(e) {
     e.preventDefault();
+    if (offline) return;
     const targetIndex = Number(e.currentTarget.dataset.index);
     if (dragSourceIndex === null) return;
     reorderTask(dragSourceIndex, targetIndex);
@@ -378,6 +424,7 @@ function onDragEnd(e) {
 const subteamModal = document.getElementById('subteam-modal');
 
 function openSubteamModal() {
+    if (offline) return;
     renderSubteamRows();
     document.getElementById('new-subteam-name').value = '';
     subteamModal.classList.add('active');
@@ -399,7 +446,12 @@ function renderSubteamRows() {
         input.type = 'text';
         input.dir = 'auto';
         input.value = subteam.name;
+        input.disabled = offline;
         input.addEventListener('change', () => {
+            if (offline) {
+                input.value = subteam.name;
+                return;
+            }
             const name = input.value.trim();
             if (!name) {
                 input.value = subteam.name;
@@ -415,7 +467,9 @@ function renderSubteamRows() {
         remove.className = 'btn-secondary';
         remove.textContent = '🗑️';
         remove.title = 'Delete subteam';
+        remove.disabled = offline;
         remove.addEventListener('click', () => {
+            if (offline) return;
             if (state.subteams.length === 1) {
                 alert('צריך להשאיר לפחות תת-צוות אחד.');
                 return;
@@ -450,6 +504,7 @@ subteamModal.addEventListener('click', e => {
 });
 
 document.getElementById('add-subteam-btn').addEventListener('click', () => {
+    if (offline) return;
     const input = document.getElementById('new-subteam-name');
     const name = input.value.trim();
     if (!name) return;
@@ -572,6 +627,7 @@ modal.addEventListener('click', e => {
 
 form.addEventListener('submit', e => {
     e.preventDefault();
+    if (offline) return;
     const title = document.getElementById('task-title').value.trim();
     const deadline = document.getElementById('task-deadline').value;
     if (!title) return;
@@ -598,23 +654,33 @@ form.addEventListener('submit', e => {
 });
 
 async function init() {
+    offline = configured && navigator.onLine === false;
     // Paint the last known board instantly; the network result only
     // replaces it when it arrives. With no cache, show a spinner so the
     // screen never looks like a broken empty list while loading.
     const cached = Local.read();
     if (cached) {
         applyBoard(cached.subteams, cached.tasks);
+        lastSynced = snapshotBoard();
+        applyOfflineUI();
         render();
     } else if (configured) {
+        applyOfflineUI();
         renderLoading();
     } else {
+        applyOfflineUI();
         applyBoard(DEFAULT_SUBTEAMS, {});
         render();
     }
     if (!configured) return;
+    if (offline) {
+        if (!cached) renderStartupError();
+        return;
+    }
     try {
         await refreshFromRemote();
     } catch (e) {
+        setOfflineState(true);
         if (!cached) renderStartupError();
     }
 }
@@ -624,11 +690,21 @@ if (!configured) {
 }
 
 setInterval(() => {
-    if (configured && !document.hidden) refreshFromRemote().catch(() => {});
+    if (configured && !document.hidden && navigator.onLine) {
+        refreshFromRemote().catch(() => setOfflineState(true));
+    }
 }, POLL_MS);
 
 window.addEventListener('focus', () => {
-    if (configured) refreshFromRemote().catch(() => {});
+    if (configured && navigator.onLine) {
+        refreshFromRemote().catch(() => setOfflineState(true));
+    }
+});
+
+window.addEventListener('offline', () => setOfflineState(true));
+
+window.addEventListener('online', () => {
+    if (configured) init();
 });
 
 init();

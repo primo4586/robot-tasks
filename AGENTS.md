@@ -43,7 +43,8 @@ A Google Sheet behind an Apps Script web app is the single source of truth.
    `TESTS.md` for what deserves a test — and what does not.
 7. **Bump asset versions when served assets change.** Any edit to `styles.css`,
    any `.js` file, or either `.html` bumps `?v=N` on every asset URL in both
-   pages. This is what kills the stale-cache bug class. Docs-only changes do
+   pages, and bumps `SW_VERSION` in `sw.js` to match (a test enforces they
+   agree). This is what kills the stale-cache bug class. Docs-only changes do
    not need a bump.
 8. **Hebrew RTL first.** Both pages are `lang="he" dir="rtl"`. New UI gets
    bidi handling (`unicode-bidi: plaintext` on mixed text, `dir="auto"` on

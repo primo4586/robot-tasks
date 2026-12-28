@@ -13,7 +13,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Drag & Drop Reordering**: Reorder tasks by dragging them to your preferred position
 - **Shared Board**: One Google Sheet holds every task, so everyone who opens the site sees the same list
 - **Lab Dashboard**: A read-only page (`dashboard.html`) shows every subteam's tasks side by side with progress and deadline highlights. Refreshes every 10 seconds, ideal for a screen in the lab
-- **Offline Friendly**: The last synced board is cached in the browser, and the site works per-device until sharing is configured
+- **Offline Friendly**: Both pages cache their app shell and the last synced board in the browser, keep showing the tasks when the connection drops (read-only while offline), and refresh automatically when it returns
 
 ## Usage
 

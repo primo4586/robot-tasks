@@ -231,9 +231,14 @@ if (cachedBoard) renderBoard(cachedBoard);
 loadBoard();
 
 setInterval(() => {
-    if (!document.hidden) loadBoard();
+    if (!document.hidden && navigator.onLine) loadBoard();
 }, DASH_POLL_MS);
 
 document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) loadBoard();
+    if (!document.hidden && navigator.onLine) loadBoard();
+});
+
+window.addEventListener('online', loadBoard);
+window.addEventListener('offline', () => {
+    document.getElementById('dash-error').hidden = false;
 });

@@ -5,7 +5,8 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 ## Features
 
 - **Subteam Lists**: Separate task list per subteam (Mechanical, Electrical, Programming, and Drive by default)
-- **Configurable Subteams**: Add, rename, or delete subteams with the ⚙️ Manage button
+- **Configurable Subteams & Team Members**: Add, rename, or delete subteams and team member names with the ⚙️ Manage button
+- **Task & Subtask Assignments**: Pick a responsible person for any task or subtask; their name shows as a badge on both pages, and renaming/removing a person updates assignments automatically
 - **Hebrew First**: RTL interface in Hebrew with Heebo font, and bidi handling so English task titles read correctly inside Hebrew lines
 - **Easy Task Management**: Add tasks with optional deadlines and custom color-coded tags, shown as pills on both pages
 - **Task Completion**: Mark tasks as done with a simple checkbox
@@ -19,10 +20,11 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 
 1. Select a subteam from the tabs at the top
 2. Click "+ Add Task" to create a new task
-3. Enter a task title, optional deadline, and custom tags with a color for each
-4. Check the box to mark tasks as complete
-5. Drag tasks to reorder them
-6. Click the trash icon to delete a task
+3. Enter a task title, optional deadline, custom tags with a color for each, and an optional task/subtask assignee
+4. Add team member names in the ⚙️ Manage window under "חברי צוות"
+5. Check the box to mark tasks as complete
+6. Drag tasks to reorder them
+7. Click the trash icon to delete a task
 
 ## Running Locally
 
@@ -47,13 +49,12 @@ The site is static, so shared tasks live in a Google Sheet behind a small Google
 4. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy and copy the `/exec` URL.
 5. Put that URL into `shared.js` as `API_URL` and commit. Until then the site runs per-device and shows a note saying so.
 
-The Sheet is the source of truth. Tabs `subteams` and `tasks` can be opened and fixed by hand at any time.
+The Sheet is the source of truth. Tabs `subteams`, `tasks`, and `people` can be opened and fixed by hand at any time. If the `people` tab is missing, the updated `Code.gs` creates it on the first write.
 
 ## Future Enhancements
 
 - Authentication for team members
 - Shared task lists across team members
-- Task assignments to specific members
 - Task categories/priorities
 - Activity history
 

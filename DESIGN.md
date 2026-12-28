@@ -58,6 +58,9 @@ overdue `#c62828` on `#fdecea` (border `#f3c1bd`); soon `#fff4e8` (border
 dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 `--navy`); muted/empty text `#8a93a6`, `#9aa4b2`.
 
+Assignee badges use a white fill with a 1px `#cfd6e4` hairline and `--navy`
+text (the existing done-divider hairline, not a new accent).
+
 Tag label colors (user-chosen labels, never urgency signals) - each is a
 pill background with a dark text color of the same hue:
 red `#fdecea`/`#b3261e`; orange `#fff1e2`/`#c2410c`; yellow
@@ -118,8 +121,16 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
 - **Subtask checklist (card):** a white bordered panel (`.task-subtasks`)
   on the `#f8f9fa` card so the checklist reads as its own block. Label and
   navy `2/3` count side by side, orange-accent checkboxes, done items
-  struck through in `--ink-soft`. Ticking commits through the normal write
+  struck through in `--ink-soft`. A subtask assignee shows as the same
+  assignee badge inline after its text. Ticking commits through the normal write
   path — no modal.
+- **Assignee badge:** outlined white pill (1px `#cfd6e4`, `--navy` text,
+  weight 600, 999px radius, 0.8rem on manage cards and subtask rows, 0.85rem
+  on dashboard rows, 0.95rem at ≥1500px) reading `👤 name`. On a manage
+  card it sits under the deadline and before the tags; on a dashboard row it
+  sits under the title row before the tags; on a subtask row it sits after
+  the text. It never uses urgency or tag colors, and the task-level badge is
+  visible while the card is collapsed.
 - **Card description (manage page):** the rendered description
   (`.task-description`) sits under the checklist inside `.task-body`, in
   `--ink-soft`, bullets indented on the inline start.
@@ -137,8 +148,15 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives
   stripped to plain text. The user never sees Markdown syntax.
-- **Subtask rows (modal):** checkbox + `dir="auto"` text input + delete
-  button per row, with the add button and the same count style below.
+- **Subtask rows (modal):** checkbox + `dir="auto"` text input + `אחראי/ת`
+  select + delete button per row, with the add button and the same count style
+  below. The select defaults to `לא משויך/ת` and lists the managed people.
+  The task modal also has a full-width `אחראי/ת` select after the deadline.
+  Selects shrink so a row fits a 390px phone.
+- **Management modal:** title `ניהול`, two sections separated by a hairline:
+  `תת-צוותים` and `חברי צוות`. Both use the same input + delete row and
+  add-input + button pattern. The modal scrolls vertically when the list
+  grows.
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
   A task with a description or subtasks gets the same reveal bar as the

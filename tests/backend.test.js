@@ -88,7 +88,7 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     const list = [makeSheet('Sheet1', [])];
     const api = loadBackend(list);
     api.setup();
-    assert.deepStrictEqual(list.map(s => s.name).sort(), ['subteams', 'tasks']);
+    assert.deepStrictEqual(list.map(s => s.name).sort(), ['people', 'subteams', 'tasks']);
     const sub = list.find(s => s.name === 'subteams');
     assert.deepStrictEqual(sub.rows[0], ['id', 'name', 'sort']);
     assert.strictEqual(sub.rows[1][1], 'מכניקה');
@@ -96,7 +96,9 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     assert.strictEqual(sub.rows[3][1], 'תכנות');
     assert.strictEqual(sub.rows[4][1], 'נהיגה');
     const tasks = list.find(s => s.name === 'tasks');
-    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors']);
+    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee']);
+    const people = list.find(s => s.name === 'people');
+    assert.deepStrictEqual(people.rows, [['id', 'name', 'sort']]);
 });
 
 test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
@@ -109,20 +111,41 @@ test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
         action: 'batch',
         ops: [{
             op: 'insert', sheet: 'tasks',
-            row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}' },
+            row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}', assignee: 'דנה' },
         }],
     });
-    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors']);
+    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee']);
     const board = post(api, { action: 'board' });
     const oldTask = board.tasks.find(t => t.id === 'old1');
     assert.strictEqual(oldTask.description, undefined, 'legacy row must stay readable without the new columns');
     assert.strictEqual(oldTask.tags, undefined, 'legacy row must stay readable without tags');
     assert.strictEqual(oldTask.tag_colors, undefined, 'legacy row must stay readable without tag colors');
+    assert.strictEqual(oldTask.assignee, undefined, 'legacy row must stay readable without an assignee');
     const newTask = board.tasks.find(t => t.id === 'new1');
     assert.strictEqual(newTask.description, '**bold** desc');
     assert.strictEqual(newTask.subtasks, '- [ ] step one');
     assert.strictEqual(newTask.tags, 'דחוף, מכני');
     assert.strictEqual(newTask.tag_colors, '{"דחוף":"red"}');
+    assert.strictEqual(newTask.assignee, 'דנה');
+});
+
+test('board returns people and batch creates a missing people tab with headers', () => {
+    const legacy = makeSheet('tasks', [
+        ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort'],
+    ]);
+    const list = [legacy];
+    const api = loadBackend(list);
+    let board = post(api, { action: 'board' });
+    assert.deepStrictEqual(board.people, []);
+
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'people', row: { id: 'p1', name: 'דנה', sort: 1 } }],
+    });
+    const people = list.find(s => s.name === 'people');
+    assert.deepStrictEqual(people.rows[0], ['id', 'name', 'sort']);
+    board = post(api, { action: 'board' });
+    assert.strictEqual(board.people[0].name, 'דנה');
 });
 
 test('board returns rows with string booleans converted', () => {

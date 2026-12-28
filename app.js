@@ -7,6 +7,7 @@ const PENDING_KEY = 'frc4586-pending-ops';
 const state = {
     subteams: [],
     tasks: {},
+    people: [],
     activeSubteam: null,
 };
 
@@ -19,16 +20,17 @@ function tasksFor(subteamId) {
     return state.tasks[subteamId];
 }
 
-function applyBoard(subteams, tasks) {
+function applyBoard(subteams, tasks, people) {
     state.subteams = subteams;
     state.tasks = tasks;
+    state.people = people || [];
     if (!state.subteams.some(s => s.id === state.activeSubteam)) {
         state.activeSubteam = state.subteams[0] ? state.subteams[0].id : null;
     }
 }
 
 function cacheBoard() {
-    Local.write({ subteams: state.subteams, tasks: state.tasks });
+    Local.write({ subteams: state.subteams, tasks: state.tasks, people: state.people });
 }
 
 let writeEpoch = 0;
@@ -69,7 +71,8 @@ async function refreshFromRemote() {
         .slice()
         .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
         .map(s => ({ id: String(s.id), name: String(s.name) }));
-    applyBoard(subteams, tasks);
+    const people = normalizePeople(data.people);
+    applyBoard(subteams, tasks, people);
     cacheBoard();
     boardLoaded = true;
     render();
@@ -257,6 +260,9 @@ function taskItem(task, index) {
         content.appendChild(deadline);
     }
 
+    const assignee = createAssigneeBadge(task.assignee);
+    if (assignee) content.appendChild(assignee);
+
     const tags = createTagList(task.tags, task.tag_colors);
     if (tags) content.appendChild(tags);
 
@@ -296,6 +302,8 @@ function taskItem(task, index) {
                 if (sub.done) txt.className = 'done';
                 row.appendChild(cb);
                 row.appendChild(txt);
+                const subAssignee = createAssigneeBadge(sub.assignee);
+                if (subAssignee) row.appendChild(subAssignee);
                 box.appendChild(row);
             });
             body.appendChild(box);
@@ -341,12 +349,12 @@ function taskItem(task, index) {
     return item;
 }
 
-function addTask(title, deadline, description, subtasks, tags, tagColors) {
+function addTask(title, deadline, description, subtasks, tags, tagColors, assignee) {
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
         description: description || '', subtasks: subtasks || '',
-        tags: tags || '', tag_colors: tagColors || '',
+        tags: tags || '', tag_colors: tagColors || '', assignee: assignee || '',
     };
     tasks.push(task);
     cacheBoard();
@@ -357,7 +365,7 @@ function addTask(title, deadline, description, subtasks, tags, tagColors) {
         row: {
             id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '',
             done: false, sort: task.sort, description: task.description, subtasks: task.subtasks,
-            tags: task.tags, tag_colors: task.tag_colors,
+            tags: task.tags, tag_colors: task.tag_colors, assignee: task.assignee,
         },
     }]);
 }
@@ -431,7 +439,9 @@ const subteamModal = document.getElementById('subteam-modal');
 
 function openSubteamModal() {
     renderSubteamRows();
+    renderPeopleRows();
     document.getElementById('new-subteam-name').value = '';
+    document.getElementById('new-person-name').value = '';
     subteamModal.classList.add('active');
 }
 
@@ -494,6 +504,111 @@ function renderSubteamRows() {
     });
 }
 
+function cleanPersonName(value) {
+    return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+}
+
+function personNameTaken(name, exceptId) {
+    return state.people.some(p => p.id !== exceptId && p.name === name);
+}
+
+function countPersonAssignments(name) {
+    let count = 0;
+    Object.keys(state.tasks).forEach(subteamId => {
+        state.tasks[subteamId].forEach(task => {
+            if ((task.assignee || '') === name) count++;
+            parseSubtasks(task.subtasks || '').forEach(sub => {
+                if (sub.assignee === name) count++;
+            });
+        });
+    });
+    return count;
+}
+
+function replacePersonAssignments(oldName, newName) {
+    const ops = [];
+    Object.keys(state.tasks).forEach(subteamId => {
+        state.tasks[subteamId].forEach(task => {
+            const fields = {};
+            if ((task.assignee || '') === oldName) {
+                task.assignee = newName;
+                fields.assignee = newName;
+            }
+            const oldSubtasks = task.subtasks || '';
+            const subtasks = renameAssigneeInSubtasks(oldSubtasks, oldName, newName);
+            if (subtasks !== oldSubtasks) {
+                task.subtasks = subtasks;
+                fields.subtasks = subtasks;
+            }
+            if (Object.keys(fields).length > 0) {
+                ops.push({ op: 'update', sheet: 'tasks', id: task.id, fields });
+            }
+        });
+    });
+    return ops;
+}
+
+function renderPeopleRows() {
+    const rows = document.getElementById('people-rows');
+    rows.innerHTML = '';
+
+    state.people.forEach(person => {
+        const row = document.createElement('div');
+        row.className = 'subteam-row';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.dir = 'auto';
+        input.value = person.name;
+        input.addEventListener('change', () => {
+            const name = cleanPersonName(input.value);
+            if (!name || personNameTaken(name, person.id)) {
+                if (name && personNameTaken(name, person.id)) alert('השם הזה כבר ברשימה.');
+                input.value = person.name;
+                return;
+            }
+            if (name === person.name) {
+                input.value = name;
+                return;
+            }
+            const oldName = person.name;
+            person.name = name;
+            const ops = [
+                { op: 'update', sheet: 'people', id: person.id, fields: { name } },
+                ...replacePersonAssignments(oldName, name),
+            ];
+            cacheBoard();
+            render();
+            renderPeopleRows();
+            commit(ops);
+        });
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn-secondary';
+        remove.textContent = '🗑️';
+        remove.title = 'הסרת חבר/ת צוות';
+        remove.addEventListener('click', () => {
+            const used = countPersonAssignments(person.name);
+            const note = used > 0 ? ` השיוך של ${used === 1 ? 'פריט אחד' : `${used} פריטים`} יימחק.` : '';
+            if (!confirm(`להסיר את "${person.name}" מהרשימה?${note}`)) return;
+            state.people = state.people.filter(p => p.id !== person.id);
+            const ops = [
+                { op: 'delete', sheet: 'people', id: person.id },
+                ...replacePersonAssignments(person.name, ''),
+            ];
+            cacheBoard();
+            render();
+            renderPeopleRows();
+            commit(ops);
+        });
+
+        row.appendChild(input);
+        row.appendChild(remove);
+        rows.appendChild(row);
+    });
+}
+
 document.getElementById('manage-btn').addEventListener('click', openSubteamModal);
 
 document.getElementById('subteam-close').addEventListener('click', closeSubteamModal);
@@ -514,6 +629,23 @@ document.getElementById('add-subteam-btn').addEventListener('click', () => {
     commit([{ op: 'insert', sheet: 'subteams', row: { id: subteam.id, name, sort: state.subteams.length - 1 } }]);
 });
 
+document.getElementById('add-person-btn').addEventListener('click', () => {
+    const input = document.getElementById('new-person-name');
+    const name = cleanPersonName(input.value);
+    if (!name) return;
+    if (personNameTaken(name)) {
+        alert('השם הזה כבר ברשימה.');
+        return;
+    }
+    const sort = state.people.reduce((max, p) => Math.max(max, Number(p.sort) || 0), -1) + 1;
+    const person = { id: newId(), name, sort };
+    state.people.push(person);
+    input.value = '';
+    cacheBoard();
+    renderPeopleRows();
+    commit([{ op: 'insert', sheet: 'people', row: { id: person.id, name, sort: person.sort } }]);
+});
+
 const modal = document.getElementById('task-modal');
 const form = document.getElementById('task-form');
 const descEditor = document.getElementById('task-description');
@@ -522,12 +654,34 @@ let editingTaskId = null;
 let modalSubtasks = [];
 let modalTags = [];
 
+function fillAssigneeSelect(select, current) {
+    select.innerHTML = '';
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = 'לא משויך/ת';
+    select.appendChild(blank);
+    const names = [];
+    state.people.forEach(person => {
+        if (person.name && !names.includes(person.name)) names.push(person.name);
+    });
+    const selected = String(current == null ? '' : current).trim();
+    if (selected && !names.includes(selected)) names.push(selected);
+    names.forEach(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+    });
+    select.value = selected;
+}
+
 function openTaskModal(task) {
     editingTaskId = task ? task.id : null;
     document.getElementById('task-modal-title').textContent = task ? 'עריכת משימה' : 'משימה חדשה';
     document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
     document.getElementById('task-title').value = task ? task.title : '';
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
+    fillAssigneeSelect(document.getElementById('task-assignee'), task ? task.assignee : '');
     descEditor.innerHTML = task ? descriptionToHtml(task.description) : '';
     modalTags = parseTagEntries(task ? task.tags : '', task ? task.tag_colors : '');
     if (modalTags.length === 0) modalTags.push({ name: '', color: DEFAULT_TAG_COLOR });
@@ -596,6 +750,13 @@ function renderModalSubtasks() {
         input.value = sub.text;
         input.addEventListener('input', () => { sub.text = input.value; });
 
+        const assignee = document.createElement('select');
+        assignee.className = 'subtask-assignee';
+        assignee.dir = 'auto';
+        assignee.setAttribute('aria-label', 'אחראי/ת לתת-המשימה');
+        fillAssigneeSelect(assignee, sub.assignee || '');
+        assignee.addEventListener('change', () => { sub.assignee = assignee.value; });
+
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'subtask-del';
@@ -608,6 +769,7 @@ function renderModalSubtasks() {
 
         row.appendChild(cb);
         row.appendChild(input);
+        row.appendChild(assignee);
         row.appendChild(del);
         rows.appendChild(row);
     });
@@ -615,7 +777,7 @@ function renderModalSubtasks() {
 }
 
 document.getElementById('add-subtask-btn').addEventListener('click', () => {
-    modalSubtasks.push({ done: false, text: '' });
+    modalSubtasks.push({ done: false, text: '', assignee: '' });
     renderModalSubtasks();
     const inputs = document.querySelectorAll('#subtask-rows input[type="text"]');
     inputs[inputs.length - 1].focus();
@@ -698,6 +860,7 @@ form.addEventListener('submit', e => {
     const description = htmlToMd(descEditor.innerHTML);
     const subtasks = serializeSubtasks(modalSubtasks.filter(s => s.text.trim()));
     const tagData = serializeTagEntries(modalTags);
+    const assignee = document.getElementById('task-assignee').value;
     if (editingTaskId) {
         const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
         if (task) {
@@ -707,15 +870,16 @@ form.addEventListener('submit', e => {
             task.subtasks = subtasks;
             task.tags = tagData.tags;
             task.tag_colors = tagData.tag_colors;
+            task.assignee = assignee;
             cacheBoard();
             render();
             commit([{
                 op: 'update', sheet: 'tasks', id: task.id,
-                fields: { title, deadline: task.deadline || '', description, subtasks, tags: tagData.tags, tag_colors: tagData.tag_colors },
+                fields: { title, deadline: task.deadline || '', description, subtasks, tags: tagData.tags, tag_colors: tagData.tag_colors, assignee },
             }]);
         }
     } else {
-        addTask(title, deadline, description, subtasks, tagData.tags, tagData.tag_colors);
+        addTask(title, deadline, description, subtasks, tagData.tags, tagData.tag_colors, assignee);
     }
     closeModal();
 });
@@ -726,12 +890,12 @@ async function init() {
     // screen never looks like a broken empty list while loading.
     const cached = Local.read();
     if (cached) {
-        applyBoard(cached.subteams, cached.tasks);
+        applyBoard(cached.subteams, cached.tasks, normalizePeople(cached.people));
         render();
     } else if (configured) {
         renderLoading();
     } else {
-        applyBoard(DEFAULT_SUBTEAMS, {});
+        applyBoard(DEFAULT_SUBTEAMS, {}, []);
         render();
     }
     if (!configured) return;

@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
         sandbox
     );
     return sandbox.__api;
@@ -105,11 +105,30 @@ test('normalizeRow coerces sheet strings to stable types', () => {
     assert.strictEqual(row.subtasks, '');
     assert.strictEqual(row.tags, '');
     assert.strictEqual(row.tag_colors, '');
-    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}' });
+    assert.strictEqual(row.assignee, '');
+    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}', assignee: ' דנה ' });
     assert.strictEqual(rich.description, '**hi**');
     assert.strictEqual(rich.subtasks, '- [ ] a');
     assert.strictEqual(rich.tags, 'דחוף, מכני');
     assert.strictEqual(rich.tag_colors, '{"דחוף":"red"}');
+    assert.strictEqual(rich.assignee, 'דנה');
+});
+
+test('normalizePeople sorts, trims and drops blank rows', () => {
+    const api = loadShared();
+    const people = api.normalizePeople([
+        { id: 2, name: ' דנה ', sort: '2' },
+        { id: '', name: 'no id', sort: 0 },
+        { id: 3, name: '   ', sort: 1 },
+        { id: 1, name: 'איתי', sort: '1' },
+        { id: 4, name: 'No sort' },
+    ]);
+    assert.strictEqual(JSON.stringify(people), JSON.stringify([
+        { id: '4', name: 'No sort', sort: 0 },
+        { id: '1', name: 'איתי', sort: 1 },
+        { id: '2', name: 'דנה', sort: 2 },
+    ]));
+    assert.strictEqual(api.normalizePeople(null).length, 0);
 });
 
 test('descriptionToHtml escapes source text first, so markup can never inject HTML', () => {
@@ -159,19 +178,36 @@ test('htmlToMd handles malformed contenteditable structures', () => {
     assert.strictEqual(api.htmlToMd('<div>a</div><div><br></div><div>b</div>'), 'a\n\nb');
 });
 
-test('subtask checklist lines parse and serialize', () => {
+test('subtask checklist lines parse and serialize, including an inline assignee', () => {
     const api = loadShared();
     // Compare via JSON: vm-sandbox objects have another realm's prototype,
     // which deepStrictEqual rejects even when the contents match.
-    const items = api.parseSubtasks('- [ ] buy milk\n- [x] wash bot\n- [X] capital x\nnot a checklist line');
+    const items = api.parseSubtasks('- [ ] buy milk\n- [x] wash bot [@דנה]\n- [X] capital x [@דנה כהן]\n- [ ] send [@support] message\nnot a checklist line');
     assert.strictEqual(JSON.stringify(items), JSON.stringify([
-        { done: false, text: 'buy milk' },
-        { done: true, text: 'wash bot' },
-        { done: true, text: 'capital x' },
+        { done: false, text: 'buy milk', assignee: '' },
+        { done: true, text: 'wash bot', assignee: 'דנה' },
+        { done: true, text: 'capital x', assignee: 'דנה כהן' },
+        { done: false, text: 'send [@support] message', assignee: '' },
     ]));
-    assert.strictEqual(api.serializeSubtasks(items), '- [ ] buy milk\n- [x] wash bot\n- [x] capital x');
+    assert.strictEqual(api.serializeSubtasks(items), '- [ ] buy milk\n- [x] wash bot [@דנה]\n- [x] capital x [@דנה כהן]\n- [ ] send [@support] message');
+    assert.strictEqual(api.serializeSubtasks([{ done: false, text: 'x', assignee: '' }]), '- [ ] x');
     assert.strictEqual(api.parseSubtasks('').length, 0);
     assert.strictEqual(api.parseSubtasks(undefined).length, 0);
+});
+
+test('renaming or clearing a person updates only that person in subtasks', () => {
+    const api = loadShared();
+    const src = '- [ ] first [@דנה]\nnote line\n- [x] second [@איתי]\n- [ ] third [@דנה]';
+    assert.strictEqual(
+        api.renameAssigneeInSubtasks(src, 'דנה', 'דנה כהן'),
+        '- [ ] first [@דנה כהן]\nnote line\n- [x] second [@איתי]\n- [ ] third [@דנה כהן]'
+    );
+    assert.strictEqual(
+        api.renameAssigneeInSubtasks(src, 'דנה', ''),
+        '- [ ] first\nnote line\n- [x] second [@איתי]\n- [ ] third'
+    );
+    assert.strictEqual(api.renameAssigneeInSubtasks(src, 'אף אחד', 'x'), src);
+    assert.strictEqual(api.renameAssigneeInSubtasks('', 'דנה', 'x'), '');
 });
 
 test('tags are trimmed, deduped, and keep their chosen color', () => {

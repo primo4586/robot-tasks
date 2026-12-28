@@ -44,6 +44,9 @@ function taskRow(task) {
     }
     row.appendChild(top);
 
+    const assignee = createAssigneeBadge(task.assignee);
+    if (assignee) row.appendChild(assignee);
+
     const tags = createTagList(task.tags, task.tag_colors);
     if (tags) row.appendChild(tags);
 
@@ -86,6 +89,8 @@ function taskRow(task) {
                 if (sub.done) txt.className = 'done';
                 subRow.appendChild(cb);
                 subRow.appendChild(txt);
+                const subAssignee = createAssigneeBadge(sub.assignee);
+                if (subAssignee) subRow.appendChild(subAssignee);
                 box.appendChild(subRow);
             });
             body.appendChild(box);

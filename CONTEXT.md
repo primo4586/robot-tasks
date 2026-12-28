@@ -10,9 +10,9 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=19` on every served asset, matching `SW_VERSION = 19`
+- Asset version: `v=20` on every served asset, matching `SW_VERSION = 20`
   in `sw.js`.
-- Tests: 31 passing (`node --test`); CI green on `main`.
+- Tests: 34 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -23,9 +23,9 @@ Static site. No build step, no dependencies.
 
 | File | Role |
 |---|---|
-| `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, subteam manager |
+| `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, management modal (subteams + people) |
 | `dashboard.html` / `dashboard.js` | Read-only wall dashboard: stats strip + one column per subteam |
-| `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency helpers, `apiPost`, service worker registration |
+| `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency/assignee helpers, `apiPost`, service worker registration |
 | `sw.js` | Service worker: network-first app-shell cache so both pages open offline; `SW_VERSION` must match `?v=N` |
 | `styles.css` | All styles for both pages (visual contract: `DESIGN.md`) |
 | `Code.gs` | Google Apps Script backend, pasted into the team's Sheet |
@@ -56,12 +56,15 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
-- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string) }`
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string), assignee (string) }`
 - Description is a tiny Markdown subset: `**bold**` inline, lines starting
   with `- ` are bullets. Stored as text; `descriptionToHtml` / `htmlToMd`
   in `shared.js` convert (escape-first, so user text can never inject HTML).
 - Subtasks are checklist lines `- [ ] text` / `- [x] text`, one per line;
-  `parseSubtasks` / `serializeSubtasks` convert.
+  `parseSubtasks` / `serializeSubtasks` convert. An optional subtask assignee
+  rides at the end of the line as ` [@name]`, so it moves with the line and
+  old clients keep the suffix as readable text. `renameAssigneeInSubtasks`
+  rewrites or clears one person's suffix without touching other lines.
 - Tags are comma-separated names; `parseTagEntries` / `serializeTagEntries`
   trim, dedupe and pair each with a color. Colors live in `tag_colors` as a
   JSON map keyed by tag name (`gray` is the default and omitted), so `tags`
@@ -69,16 +72,35 @@ GETs; cross-origin API/font requests are untouched.
   green, blue, purple, pink, gray`; `createTagList` renders colored pills.
   The add/edit modal has tag rows with a name input and Hebrew color select;
   no tag manager or filtering.
+- Person: `{ id, name, sort }` in the `people` tab; the management modal
+  adds, renames and removes names. Task/subtask assignments store the person's
+  name (task `assignee` string, subtask `[@name]` suffix); `createAssigneeBadge`
+  renders the visible `👤 name` badge on both pages.
 - Subteam: `{ id, name }`
-- Sheet tabs: `subteams` and `tasks`, each with a header row. `Code.gs`
-  converts stored strings to proper types on read; `normalizeRow` in
-  `shared.js` mirrors that shape on the client (new fields default to empty,
-  so pre-migration rows and old caches stay readable).
-- API: POST `{action:'board'}` reads everything; `{action:'batch', ops:[...]}`
-  writes. These two actions are the whole contract.
+- Sheet tabs: `subteams`, `tasks` and `people`, each with a header row.
+  `Code.gs` converts stored strings to proper types on read; `normalizeRow` /
+  `normalizePeople` in `shared.js` mirror that shape on the client (new fields
+  default to empty, so pre-migration rows and old caches stay readable).
+- API: POST `{action:'board'}` reads everything (`subteams`, `tasks`,
+  `people`); `{action:'batch', ops:[...]}` writes. These two actions are the
+  whole contract.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - Team members and assignments.** User wanted names added or
+  removed in the management modal, assigned to any task or subtask, and shown
+  as the person responsible on both pages. People live in a new `people` Sheet
+  tab (`id`, `name`, `sort`) returned by `board`; one management modal now has
+  `תת-צוותים` and `חברי צוות` sections (add, inline rename, confirm remove).
+  Task-level `assignee` is a new `tasks` column; subtask assignees live inline
+  as ` [@name]` at the end of the checklist line so old clients keep the
+  suffix and it moves with the line. Renaming or removing a person cascades
+  through every local task and subtask (clearing on remove) and queues normal
+  `people` / `tasks` ops, so offline edits sync in order. Unknown names from
+  hand-edited rows stay visible and selectable in the edit modal. `Code.gs`
+  also seeds headers when a missing tab is first written, so a new `people`
+  tab migrates on first use. Assets bumped to `v=20`, matching
+  `SW_VERSION = 20`; 34 tests passing.
 - **2026-12-28 - Tag colors.** User asked to pick a color per tag from red,
   orange, yellow, green, blue, purple, pink and gray. Colors are stored in a
   separate `tag_colors` JSON cell keyed by tag name (`gray` is the default
@@ -216,6 +238,10 @@ GETs; cross-origin API/font requests are untouched.
   localStorage until they sync; there is no cross-device merge, so last save
   wins just like online. The dashboard's cached board only reflects local
   manage-page edits after they flush.
+- **Assignments store names, not person ids.** Keeps the Sheet hand-readable
+  and old clients compatible. Rename/remove cascades through the local board;
+  a stale offline device can still write an old name, which then shows as-is
+  in badges and edit modals until reassigned.
 - **First-ever visit needs a connection.** The service worker can only serve
   the shell after one online visit; with no cached board either, offline
   startup shows the error/retry state. Google Fonts also fall back to system

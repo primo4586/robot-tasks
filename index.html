@@ -12,10 +12,10 @@
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap"></noscript>
-    <link rel="stylesheet" href="styles.css?v=19">
+    <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
-    <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים">⚙️ ניהול</button>
+    <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים וחברי צוות">⚙️ ניהול</button>
 
     <div class="container">
         <header>
@@ -60,6 +60,10 @@
                     <input type="date" id="task-deadline">
                 </div>
                 <div class="form-group">
+                    <label for="task-assignee">אחראי/ת</label>
+                    <select id="task-assignee" dir="auto"></select>
+                </div>
+                <div class="form-group">
                     <label>תגיות</label>
                     <div id="tag-rows" class="tag-rows"></div>
                     <div class="subtask-controls">
@@ -96,22 +100,33 @@
         </div>
     </div>
 
-    <!-- Manage Subteams Modal -->
+    <!-- Management Modal: subteams + people -->
     <div id="subteam-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>ניהול תת-צוותים</h3>
+                <h3>ניהול</h3>
                 <button class="close-btn" id="subteam-close">&times;</button>
             </div>
-            <div id="subteam-rows" class="subteam-rows"></div>
-            <div class="subteam-add">
-                <input type="text" id="new-subteam-name" dir="auto" placeholder="שם תת-צוות חדש">
-                <button type="button" class="btn-primary" id="add-subteam-btn">הוספה</button>
+            <div class="manage-section">
+                <h4 class="manage-section-title">תת-צוותים</h4>
+                <div id="subteam-rows" class="subteam-rows"></div>
+                <div class="subteam-add">
+                    <input type="text" id="new-subteam-name" dir="auto" placeholder="שם תת-צוות חדש">
+                    <button type="button" class="btn-primary" id="add-subteam-btn">הוספה</button>
+                </div>
+            </div>
+            <div class="manage-section">
+                <h4 class="manage-section-title">חברי צוות</h4>
+                <div id="people-rows" class="subteam-rows"></div>
+                <div class="subteam-add">
+                    <input type="text" id="new-person-name" dir="auto" placeholder="שם חבר/ת צוות">
+                    <button type="button" class="btn-primary" id="add-person-btn">הוספה</button>
+                </div>
             </div>
         </div>
     </div>
 
-    <script src="shared.js?v=19"></script>
-    <script src="app.js?v=19"></script>
+    <script src="shared.js?v=20"></script>
+    <script src="app.js?v=20"></script>
 </body>
 </html>

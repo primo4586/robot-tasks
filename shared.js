@@ -85,7 +85,20 @@ function normalizeRow(row) {
         subtasks: row.subtasks ? String(row.subtasks) : '',
         tags: row.tags ? String(row.tags) : '',
         tag_colors: row.tag_colors ? String(row.tag_colors) : '',
+        assignee: row.assignee ? String(row.assignee).trim() : '',
     };
+}
+
+function normalizePeople(rows) {
+    return (rows || [])
+        .map(row => ({
+            id: String(row && row.id != null ? row.id : ''),
+            name: row && row.name != null ? String(row.name).trim() : '',
+            sort: Number(row && row.sort) || 0,
+        }))
+        .filter(person => person.id && person.name)
+        .sort((a, b) => a.sort - b.sort)
+        .map(person => ({ id: person.id, name: person.name, sort: person.sort }));
 }
 
 // Task descriptions are stored as a small Markdown subset: **bold** inline,
@@ -177,18 +190,51 @@ function htmlToMd(html) {
 }
 
 // Subtasks are stored as checklist lines: "- [ ] text" / "- [x] text".
+// An assignee rides at the end of the line as " [@name]" so it belongs to
+// that line (old clients keep the suffix when they toggle or edit it).
+
+const SUBTASK_RE = /^- \[( |x|X)\] ?(.*)$/;
+
+function splitSubtaskAssignee(body) {
+    const m = body.match(/^(.*)\s+\[@(.*)\]$/);
+    if (!m) return { text: body, assignee: '' };
+    const assignee = m[2].trim();
+    if (!assignee) return { text: body, assignee: '' };
+    return { text: m[1], assignee };
+}
 
 function parseSubtasks(text) {
     const items = [];
     String(text == null ? '' : text).split('\n').forEach(line => {
-        const m = line.match(/^- \[( |x|X)\] ?(.*)$/);
-        if (m) items.push({ done: m[1] !== ' ', text: m[2] });
+        const m = line.match(SUBTASK_RE);
+        if (!m) return;
+        const body = splitSubtaskAssignee(m[2]);
+        items.push({ done: m[1] !== ' ', text: body.text, assignee: body.assignee });
     });
     return items;
 }
 
 function serializeSubtasks(items) {
-    return (items || []).map(it => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
+    return (items || []).map(it => {
+        const assignee = String(it.assignee == null ? '' : it.assignee).trim();
+        return '- [' + (it.done ? 'x' : ' ') + '] ' + it.text + (assignee ? ' [@' + assignee + ']' : '');
+    }).join('\n');
+}
+
+function renameAssigneeInSubtasks(text, fromName, toName) {
+    if (!fromName) return text;
+    const nextName = String(toName == null ? '' : toName).trim();
+    let changed = false;
+    const lines = String(text == null ? '' : text).split('\n').map(line => {
+        const m = line.match(SUBTASK_RE);
+        if (!m) return line;
+        const body = splitSubtaskAssignee(m[2]);
+        if (body.assignee !== fromName) return line;
+        changed = true;
+        const done = m[1] !== ' ';
+        return '- [' + (done ? 'x' : ' ') + '] ' + body.text + (nextName ? ' [@' + nextName + ']' : '');
+    });
+    return changed ? lines.join('\n') : text;
 }
 
 // Tags are a free-form comma-separated list of names in one cell; their
@@ -268,6 +314,16 @@ function createTagList(tagsText, colorsText) {
         list.appendChild(chip);
     });
     return list;
+}
+
+function createAssigneeBadge(name) {
+    const text = String(name == null ? '' : name).trim();
+    if (!text) return null;
+    const badge = document.createElement('span');
+    badge.className = 'assignee-badge';
+    badge.title = 'אחראי/ת: ' + text;
+    badge.textContent = '👤 ' + text;
+    return badge;
 }
 
 // The one reveal/collapse bar shared by the manage card and the dashboard

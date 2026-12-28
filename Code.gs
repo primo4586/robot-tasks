@@ -15,7 +15,8 @@ var SHEETS = {
     ['electrical', 'חשמל', '1'],
     ['programming', 'תכנות', '2'],
     ['drive', 'נהיגה', '3']],
-  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors']]
+  tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee']],
+  people: [['id', 'name', 'sort']]
 };
 
 /** Run once from the editor: creates the tabs with headers and defaults. */
@@ -45,7 +46,7 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ error: 'bad_request' }); }
   try {
     switch (req.action) {
-      case 'board': return json_({ subteams: readRows_('subteams'), tasks: readRows_('tasks') });
+      case 'board': return json_({ subteams: readRows_('subteams'), tasks: readRows_('tasks'), people: readRows_('people') });
       case 'batch': return json_({ results: batch_(req.ops || []) });
       default: return json_({ error: 'unknown_action' });
     }
@@ -115,7 +116,11 @@ function batch_(ops) {
       if (Object.keys(SHEETS).indexOf(op.sheet) < 0) throw new Error('forbidden sheet: ' + op.sheet);
       var sh = sheetFor_(op.sheet);
       var h = headers_(sh);
-      if (!h.length) h = ['id'];
+      if (!h.length) {
+        h = (SHEETS[op.sheet] ? SHEETS[op.sheet][0] : ['id']).slice();
+        sh.getRange(1, 1, 1, h.length).setNumberFormat('@').setValues([h]);
+        sh.getRange(1, 1, 1, h.length).setFontWeight('bold');
+      }
       var ensure = function (obj) {
         Object.keys(obj).forEach(function (k) {
           if (h.indexOf(k) < 0) { h.push(k); sh.getRange(1, h.length).setValue(k).setFontWeight('bold'); }

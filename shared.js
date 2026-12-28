@@ -83,6 +83,7 @@ function normalizeRow(row) {
         sort: Number(row.sort) || 0,
         description: row.description ? String(row.description) : '',
         subtasks: row.subtasks ? String(row.subtasks) : '',
+        tags: row.tags ? String(row.tags) : '',
     };
 }
 
@@ -187,6 +188,34 @@ function parseSubtasks(text) {
 
 function serializeSubtasks(items) {
     return (items || []).map(it => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
+}
+
+// Tags are a free-form comma-separated list stored in one cell.
+function parseTags(text) {
+    const tags = [];
+    String(text == null ? '' : text).split(',').forEach(raw => {
+        const tag = raw.trim();
+        if (tag && !tags.includes(tag)) tags.push(tag);
+    });
+    return tags;
+}
+
+function serializeTags(tags) {
+    return parseTags((tags || []).join(',')).join(', ');
+}
+
+function createTagList(text) {
+    const tags = parseTags(text);
+    if (tags.length === 0) return null;
+    const list = document.createElement('div');
+    list.className = 'task-tags';
+    tags.forEach(tag => {
+        const chip = document.createElement('span');
+        chip.className = 'tag';
+        chip.textContent = tag;
+        list.appendChild(chip);
+    });
+    return list;
 }
 
 // The one reveal/collapse bar shared by the manage card and the dashboard

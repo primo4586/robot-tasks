@@ -257,6 +257,9 @@ function taskItem(task, index) {
         content.appendChild(deadline);
     }
 
+    const tags = createTagList(task.tags);
+    if (tags) content.appendChild(tags);
+
     if (hasDetail) {
         // The reveal bar sits between the summary and the body, so it stays
         // in the same place whether the card is open or closed.
@@ -338,11 +341,11 @@ function taskItem(task, index) {
     return item;
 }
 
-function addTask(title, deadline, description, subtasks) {
+function addTask(title, deadline, description, subtasks, tags) {
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
-        description: description || '', subtasks: subtasks || '',
+        description: description || '', subtasks: subtasks || '', tags: tags || '',
     };
     tasks.push(task);
     cacheBoard();
@@ -352,7 +355,7 @@ function addTask(title, deadline, description, subtasks) {
         sheet: 'tasks',
         row: {
             id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '',
-            done: false, sort: task.sort, description: task.description, subtasks: task.subtasks,
+            done: false, sort: task.sort, description: task.description, subtasks: task.subtasks, tags: task.tags,
         },
     }]);
 }
@@ -522,6 +525,7 @@ function openTaskModal(task) {
     document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
     document.getElementById('task-title').value = task ? task.title : '';
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
+    document.getElementById('task-tags').value = task ? parseTags(task.tags).join(', ') : '';
     descEditor.innerHTML = task ? descriptionToHtml(task.description) : '';
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
     renderModalSubtasks();
@@ -624,6 +628,7 @@ form.addEventListener('submit', e => {
     if (!title) return;
     const description = htmlToMd(descEditor.innerHTML);
     const subtasks = serializeSubtasks(modalSubtasks.filter(s => s.text.trim()));
+    const tags = serializeTags(parseTags(document.getElementById('task-tags').value));
     if (editingTaskId) {
         const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
         if (task) {
@@ -631,15 +636,16 @@ form.addEventListener('submit', e => {
             task.deadline = deadline || null;
             task.description = description;
             task.subtasks = subtasks;
+            task.tags = tags;
             cacheBoard();
             render();
             commit([{
                 op: 'update', sheet: 'tasks', id: task.id,
-                fields: { title, deadline: task.deadline || '', description, subtasks },
+                fields: { title, deadline: task.deadline || '', description, subtasks, tags },
             }]);
         }
     } else {
-        addTask(title, deadline, description, subtasks);
+        addTask(title, deadline, description, subtasks, tags);
     }
     closeModal();
 });

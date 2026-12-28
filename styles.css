@@ -305,6 +305,27 @@ header h1 {
     font-weight: 600;
 }
 
+.task-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.tag {
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #e9edf5;
+    color: var(--navy);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.5;
+    unicode-bidi: plaintext;
+    overflow-wrap: anywhere;
+}
+
 .task-actions {
     display: flex;
     gap: 4px;
@@ -998,6 +1019,10 @@ header h1 {
     height: 12px;
 }
 
+.dash-task .tag {
+    font-size: 0.85rem;
+}
+
 .dash-task .subtask-row input[type="checkbox"] {
     pointer-events: none;
     cursor: default;
@@ -1140,6 +1165,10 @@ header h1 {
     }
 
     .dash-chip {
+        font-size: 0.95rem;
+    }
+
+    .dash-task .tag {
         font-size: 0.95rem;
     }
 }

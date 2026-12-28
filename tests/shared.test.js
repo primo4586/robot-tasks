@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, parseTags, serializeTags };',
         sandbox
     );
     return sandbox.__api;
@@ -103,9 +103,11 @@ test('normalizeRow coerces sheet strings to stable types', () => {
     // Additive fields default to empty so old cached rows stay valid.
     assert.strictEqual(row.description, '');
     assert.strictEqual(row.subtasks, '');
-    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a' });
+    assert.strictEqual(row.tags, '');
+    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני' });
     assert.strictEqual(rich.description, '**hi**');
     assert.strictEqual(rich.subtasks, '- [ ] a');
+    assert.strictEqual(rich.tags, 'דחוף, מכני');
 });
 
 test('descriptionToHtml escapes source text first, so markup can never inject HTML', () => {
@@ -168,6 +170,16 @@ test('subtask checklist lines parse and serialize', () => {
     assert.strictEqual(api.serializeSubtasks(items), '- [ ] buy milk\n- [x] wash bot\n- [x] capital x');
     assert.strictEqual(api.parseSubtasks('').length, 0);
     assert.strictEqual(api.parseSubtasks(undefined).length, 0);
+});
+
+test('tags are trimmed, deduped and serialized comma-separated', () => {
+    const api = loadShared();
+    const tags = api.parseTags(' דחוף , מכני ,, דחוף , English ');
+    assert.strictEqual(JSON.stringify(tags), JSON.stringify(['דחוף', 'מכני', 'English']));
+    assert.strictEqual(api.serializeTags(tags), 'דחוף, מכני, English');
+    assert.strictEqual(api.serializeTags(['  a ', 'a', '']), 'a');
+    assert.strictEqual(api.serializeTags([]), '');
+    assert.strictEqual(api.parseTags(null).length, 0);
 });
 
 test('sortTasks orders overdue, soon, later, no-deadline, done last; input untouched', () => {

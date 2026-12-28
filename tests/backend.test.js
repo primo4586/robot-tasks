@@ -96,7 +96,7 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     assert.strictEqual(sub.rows[3][1], 'תכנות');
     assert.strictEqual(sub.rows[4][1], 'נהיגה');
     const tasks = list.find(s => s.name === 'tasks');
-    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks']);
+    assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags']);
 });
 
 test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
@@ -109,16 +109,18 @@ test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
         action: 'batch',
         ops: [{
             op: 'insert', sheet: 'tasks',
-            row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one' },
+            row: { id: 'new1', subteam_id: 'drive', title: 'new', deadline: '', done: false, sort: 1, description: '**bold** desc', subtasks: '- [ ] step one', tags: 'דחוף, מכני' },
         }],
     });
-    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks']);
+    assert.deepStrictEqual(legacy.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags']);
     const board = post(api, { action: 'board' });
     const oldTask = board.tasks.find(t => t.id === 'old1');
     assert.strictEqual(oldTask.description, undefined, 'legacy row must stay readable without the new columns');
+    assert.strictEqual(oldTask.tags, undefined, 'legacy row must stay readable without tags');
     const newTask = board.tasks.find(t => t.id === 'new1');
     assert.strictEqual(newTask.description, '**bold** desc');
     assert.strictEqual(newTask.subtasks, '- [ ] step one');
+    assert.strictEqual(newTask.tags, 'דחוף, מכני');
 });
 
 test('board returns rows with string booleans converted', () => {

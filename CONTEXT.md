@@ -10,9 +10,9 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=17` on every served asset, matching `SW_VERSION = 17`
+- Asset version: `v=18` on every served asset, matching `SW_VERSION = 18`
   in `sw.js`.
-- Tests: 30 passing (`node --test`); CI green on `main`.
+- Tests: 31 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -56,12 +56,15 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
-- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string) }`
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string) }`
 - Description is a tiny Markdown subset: `**bold**` inline, lines starting
   with `- ` are bullets. Stored as text; `descriptionToHtml` / `htmlToMd`
   in `shared.js` convert (escape-first, so user text can never inject HTML).
 - Subtasks are checklist lines `- [ ] text` / `- [x] text`, one per line;
   `parseSubtasks` / `serializeSubtasks` convert.
+- Tags are a free-form comma-separated string; `parseTags` /
+  `serializeTags` trim, drop empties and dedupe, and `createTagList` renders
+  the pills. One input in the add/edit modal; no tag manager or filtering.
 - Subteam: `{ id, name }`
 - Sheet tabs: `subteams` and `tasks`, each with a header row. `Code.gs`
   converts stored strings to proper types on read; `normalizeRow` in
@@ -72,7 +75,16 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Decision log (newest first)
 
-- **2026-12-28 — Offline mode: same app, with a sync queue.** User asked for
+- **2026-12-28 - Custom tags.** Free-form comma-separated `tags` string on
+  each task (new `tags` header column; `Code.gs` `ensure()` migrates the
+  live Sheet on the next write, and `normalizeRow` defaults old rows/caches
+  to `''`). `parseTags`/`serializeTags` trim, drop empties and dedupe in
+  `shared.js`; `createTagList` renders neutral navy-on-`#e9edf5` pills on
+  manage cards and dashboard rows. Single `תגיות` input in the add/edit
+  modal; tags ride along in insert/update ops so the offline queue syncs
+  them automatically. No tag management or filtering yet. Assets bumped to
+  `v=18`, matching `SW_VERSION = 18`.
+- **2026-12-28 - Offline mode: same app, with a sync queue.** User asked for
   the app to work identically offline: no warnings, tasks stay editable, and
   changes sync when the connection returns. `sw.js` (network-first shell
   cache, registered from `shared.js`) makes both pages open offline; the

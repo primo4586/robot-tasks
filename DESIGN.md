@@ -116,6 +116,11 @@ dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 - **Card description (manage page):** the rendered description
   (`.task-description`) sits under the checklist inside `.task-body`, in
   `--ink-soft`, bullets indented on the inline start.
+- **Tags:** neutral pills (`.task-tags`, flex-wrap, 6px gap; `.tag`
+  `#e9edf5` fill, `--navy` weight 600, 999px radius, 0.8rem on manage cards,
+  0.85rem on dashboard rows, 0.95rem at ≥1500px). They sit under the
+  deadline on manage cards and under the title row on dashboard rows, and
+  never use urgency colors.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives

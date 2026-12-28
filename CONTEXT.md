@@ -10,11 +10,13 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=21` on every served asset, matching `SW_VERSION = 21`
+- Asset version: `v=22` on every served asset, matching `SW_VERSION = 22`
   in `sw.js`.
-- Tests: 37 passing (`node --test`); CI green on `main`.
+- Tests: 39 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
-  Script web app; the Sheet is live and shared.
+  Script web app; the Sheet is live and shared. Accounts need the updated
+  `Code.gs` published as a new web-app version (see README "Accounts and
+  admin setup") before the login/admin UI works against the live backend.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
 
 ## Architecture
@@ -23,7 +25,7 @@ Static site. No build step, no dependencies.
 
 | File | Role |
 |---|---|
-| `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, management modal (subteams + people) |
+| `index.html` / `app.js` | Manage page: subteam tabs, task list, add/edit modal, management modal (subteams + people), login modal and account session |
 | `dashboard.html` / `dashboard.js` | Read-only wall dashboard: stats strip + one column per subteam |
 | `shared.js` | Everything both pages share: `API_URL`, board cache, id/date/urgency/assignee helpers, `apiPost`, service worker registration |
 | `sw.js` | Service worker: network-first app-shell cache so both pages open offline; `SW_VERSION` must match `?v=N` |
@@ -54,6 +56,17 @@ guard). Dashboard hides its error pill once any board is on screen and
 refreshes immediately on `online`. The service worker caches only same-origin
 GETs; cross-origin API/font requests are untouched.
 
+Accounts: the browser stores `{token, person}` in localStorage
+(`frc4586-auth`) and sends the token with `batch` flushes. `init` refreshes
+the session via the `session` action; login/logout/`update_user` are direct
+API calls, not queued. The ⚙️ button is rendered only for admin sessions (or
+during first-admin bootstrap); the 🔑 button opens the login modal or logs
+out. If a queued settings op is rejected as `forbidden` after the admin
+logged out, `flushPending` drops those settings ops so task edits behind them
+still sync, then alerts once; the next board refresh restores the server's
+settings. `saveUserAuth` awaits `syncNow()` first so a just-added person exists
+on the server before a password is attached.
+
 ## Data model
 
 - Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string), assignee (string) }`. The Sheet also stores `calendar_event_id` (the synced Google Calendar event ID); `normalizeRow` ignores it and clients never send it.
@@ -72,21 +85,54 @@ GETs; cross-origin API/font requests are untouched.
   green, blue, purple, pink, gray`; `createTagList` renders colored pills.
   The add/edit modal has tag rows with a name input and Hebrew color select;
   no tag manager or filtering.
-- Person: `{ id, name, sort }` in the `people` tab; the management modal
-  adds, renames and removes names. Task/subtask assignments store the person's
-  name (task `assignee` string, subtask `[@name]` suffix); `createAssigneeBadge`
-  renders the visible `👤 name` badge on both pages.
+- Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
+  `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
+  `password_hash`; legacy rows missing auth columns read as non-admin without
+  a password, and `update_user` appends the new columns on first use. Passwords
+  are never stored or sent in plaintext: the backend stores a random salt and
+  `SHA_256(salt + ':' + password)` hex, and `board` exposes only
+  `has_password`. The management modal adds, renames and removes names and,
+  for admins, sets passwords and toggles `מנהל/ת`. Task/subtask assignments
+  store the person's name (task `assignee` string, subtask `[@name]` suffix);
+  `createAssigneeBadge` renders the visible `👤 name` badge on both pages.
 - Subteam: `{ id, name }`
 - Sheet tabs: `subteams`, `tasks` and `people`, each with a header row.
   `Code.gs` converts stored strings to proper types on read; `normalizeRow` /
   `normalizePeople` in `shared.js` mirror that shape on the client (new fields
-  default to empty, so pre-migration rows and old caches stay readable).
+  default to empty/false, so pre-migration rows and old caches stay readable).
 - API: POST `{action:'board'}` reads everything (`subteams`, `tasks`,
-  `people`); `{action:'batch', ops:[...]}` writes. These two actions are the
-  whole contract.
+  sanitized `people`); `{action:'batch', ops:[...], token}` writes; plus
+  `login` (`id`, `password` → `{token, person}`), `logout` (`token`),
+  `session` (`token` → `{person}` or null) and `update_user` (`id` plus
+  `password` and/or `is_admin`, `token`). `batch` strips the auth fields from
+  `people` inserts/updates so normal writes cannot forge admin flags.
+- Auth gating: an active admin is a person with `is_admin` and a password.
+  While none exists, settings/account changes work without a token so the
+  first admin can be created (bootstrap). Once one exists, `batch` ops touching
+  `people` or `subteams` and all `update_user` calls require a token belonging
+  to an active admin. Promoting without a password returns `password_required`;
+  demoting or deleting the last active admin returns `last_admin`.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - Accounts, login, and admin-only settings.** User asked for a
+  password per person, an `is_admin` flag, a login option, and settings
+  restricted to admin accounts. Accounts reuse the `people` tab, extended with
+  `is_admin`, `password_salt`, `password_hash` (legacy rows stay readable;
+  hashes never leave the backend). Passwords are salted SHA-256; sessions are
+  random tokens stored in Script Properties (`SESSION_<token>`). New backend
+  actions: `login`, `logout`, `session`, `update_user` (password and/or admin
+  flag). While no active admin exists, settings are open for first-admin
+  bootstrap; afterward `batch` writes touching `people`/`subteams` and all
+  `update_user` calls need an admin token. `batch` strips auth fields so
+  normal writes cannot forge admin; promotion needs a password; the last admin
+  cannot be demoted or deleted. Frontend: hidden ⚙️ unless admin (or
+  bootstrap), 🔑 login/name logout button, login modal, management modal
+  password/admin controls per person, and first-admin setup opens a prefilled
+  login. Task editing remains open to everyone; settings/account actions are
+  admin-gated. Assets bumped to `v=22`, matching `SW_VERSION = 22`; tests
+  37 → 39. Verified in Chrome against `mock-server.js` at desktop and 390px
+  phone widths; live needs the updated `Code.gs` deployed (README).
 - **2026-12-28 - Google Calendar sync.** One-way mirror from the Sheet to a
   dedicated Google Calendar `FRC 4586 משימות`, owned by the team Google
   account. `setupCalendar()` creates/adopts it, stores `CALENDAR_ID` in Script
@@ -247,8 +293,22 @@ GETs; cross-origin API/font requests are untouched.
 - **Concurrent edits: last save wins.** No merge, no conflict prompt. Fine
   at team scale; revisit only if it actually bites.
 - **No touch reorder.** Drag works on desktop only (see log above).
-- **No auth.** Anyone with the URL can write. Deliberate for now
-  (`AGENTS.md` rule 12); listed as a future enhancement in the README.
+- **Auth gates settings, not tasks.** Anyone with the URL can still add, edit,
+  complete, or delete tasks; only subteam/person management and account
+  changes require an admin. This is deliberate so students can work from any
+  shared phone without login friction.
+- **First-admin bootstrap is open.** Until an active admin exists, any visitor
+  can create one. Set up the first admin right after deploying the updated
+  `Code.gs`; after that the bootstrap path closes.
+- **Sessions never expire and are not revoked on password change.** A token
+  stays valid until logout or its Script Property is removed. Password
+  changes do not kill existing sessions. Passwords use salted SHA-256 (no slow
+  KDF or rate limiting available in Apps Script); fine for a team task board,
+  not bank-grade auth.
+- **Account changes need a connection.** Login, password changes, and admin
+  toggles call the API directly; offline settings edits are queued like other
+  writes, but if the admin logs out before they flush they are dropped (with
+  one alert) rather than blocking later task sync.
 - **10s poll, not push.** The dashboard can be up to 10 seconds stale.
 - **Markdown subset, not Markdown.** Descriptions support bold and bullets
   only; anything else (headings, links, bold spanning lines) degrades to

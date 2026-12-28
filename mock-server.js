@@ -15,6 +15,7 @@
  */
 'use strict';
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -66,6 +67,7 @@ function makeSheet(name, rows) {
 }
 
 const sheets = [];
+const scriptProps = {};
 const sandbox = {
     SpreadsheetApp: {
         getActiveSpreadsheet: () => ({
@@ -78,6 +80,17 @@ const sandbox = {
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     Utilities: {
         formatDate: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        getUuid: () => crypto.randomUUID(),
+        computeDigest: (algorithm, value) => [...crypto.createHash('sha256').update(String(value)).digest()],
+        DigestAlgorithm: { SHA_256: 'SHA_256' },
+        Charset: { UTF_8: 'UTF_8' },
+    },
+    PropertiesService: {
+        getScriptProperties: () => ({
+            getProperty: k => (Object.prototype.hasOwnProperty.call(scriptProps, k) ? scriptProps[k] : null),
+            setProperty: (k, v) => { scriptProps[k] = String(v); },
+            deleteProperty: k => { delete scriptProps[k]; },
+        }),
     },
     Session: { getScriptTimeZone: () => 'Asia/Jerusalem' },
     ContentService: {

@@ -16,12 +16,13 @@ var SHEETS = {
     ['programming', 'תכנות', '2'],
     ['drive', 'נהיגה', '3']],
   tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id']],
-  people: [['id', 'name', 'sort']]
+  people: [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']]
 };
 
 var CALENDAR_PROP = 'CALENDAR_ID';
 var CALENDAR_NAME = 'FRC 4586 משימות';
 var APP_URL = 'https://primo4586.github.io/robot-tasks/';
+var SESSION_PREFIX = 'SESSION_';
 var subteamNamesCache_ = null;
 
 /** Run once from the editor: creates the tabs with headers and defaults. */
@@ -51,8 +52,20 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ error: 'bad_request' }); }
   try {
     switch (req.action) {
-      case 'board': return json_({ subteams: readRows_('subteams'), tasks: readRows_('tasks'), people: readRows_('people') });
-      case 'batch': return json_({ results: batch_(req.ops || []) });
+      case 'board':
+        return json_({ subteams: readRows_('subteams'), tasks: readRows_('tasks'), people: publicPeople_() });
+      case 'batch': {
+        var ops = req.ops || [];
+        if (batchTouchesSettings_(ops) && !isAdminOrBootstrap_(req.token)) return json_({ error: 'forbidden' });
+        return json_({ results: batch_(ops) });
+      }
+      case 'login': return json_(login_(req));
+      case 'logout': logout_(req.token); return json_({ ok: true });
+      case 'session': {
+        var person = sessionPerson_(req.token);
+        return json_({ person: person ? publicPerson_(person) : null });
+      }
+      case 'update_user': return json_(updateUser_(req));
       default: return json_({ error: 'unknown_action' });
     }
   } catch (err) {
@@ -88,6 +101,10 @@ function cell_(v) {
   return v;
 }
 
+function isTrue_(v) {
+  return v === true || v === 'TRUE' || v === 'true';
+}
+
 function readRows_(name) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   if (!sh) return [];
@@ -108,6 +125,182 @@ function toCell_(v) {
   if (v === null || v === undefined) return '';
   if (typeof v === 'object') return JSON.stringify(v);
   return v;
+}
+
+/* ---------------- accounts and admin access ---------------- */
+
+var PEOPLE_AUTH_FIELDS = ['is_admin', 'password_salt', 'password_hash', 'has_password'];
+
+function publicPerson_(p) {
+  return {
+    id: String(p.id == null ? '' : p.id),
+    name: String(p.name == null ? '' : p.name).trim(),
+    sort: Number(p.sort) || 0,
+    is_admin: isTrue_(p.is_admin),
+    has_password: !!(p.password_hash && String(p.password_hash).trim())
+  };
+}
+
+function publicPeople_() {
+  return readRows_('people')
+    .map(publicPerson_)
+    .filter(function (p) { return p.id && p.name; });
+}
+
+function isActiveAdmin_(person) {
+  return isTrue_(person && person.is_admin) && !!(person && person.password_hash && String(person.password_hash).trim());
+}
+
+function stripPeopleAuth_(obj) {
+  PEOPLE_AUTH_FIELDS.forEach(function (k) { delete obj[k]; });
+}
+
+function bytesToHex_(bytes) {
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i] & 0xff;
+    out += ('0' + b.toString(16)).slice(-2);
+  }
+  return out;
+}
+
+function hashPassword_(password, salt) {
+  var bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(salt) + ':' + String(password),
+    Utilities.Charset.UTF_8
+  );
+  return bytesToHex_(bytes);
+}
+
+function newSalt_() {
+  var uuid = typeof Utilities !== 'undefined' && Utilities.getUuid ? Utilities.getUuid() : String(Math.random());
+  return String(uuid).replace(/-/g, '');
+}
+
+function newSessionToken_() {
+  return newSalt_() + String(Date.now()).toString(36);
+}
+
+function sessionPerson_(token) {
+  if (!token) return null;
+  var props = scriptProperties_();
+  if (!props) return null;
+  var id = props.getProperty(SESSION_PREFIX + String(token));
+  if (!id) return null;
+  var people = readRows_('people');
+  for (var i = 0; i < people.length; i++) {
+    if (String(people[i].id) === String(id)) return people[i];
+  }
+  return null;
+}
+
+function isAdminOrBootstrap_(token) {
+  var people = readRows_('people');
+  var hasAdmin = people.some(isActiveAdmin_);
+  if (!hasAdmin) return true;
+  var person = sessionPerson_(token);
+  return !!(person && isActiveAdmin_(person));
+}
+
+function batchTouchesSettings_(ops) {
+  return Array.isArray(ops) && ops.some(function (op) {
+    return op && (op.sheet === 'people' || op.sheet === 'subteams');
+  });
+}
+
+function login_(req) {
+  if (!req.password) return { error: 'invalid_credentials' };
+  var people = readRows_('people');
+  var person = null;
+  for (var i = 0; i < people.length; i++) {
+    if (String(people[i].id) === String(req.id)) { person = people[i]; break; }
+  }
+  if (!person) return { error: 'invalid_credentials' };
+  var salt = person.password_salt == null ? '' : String(person.password_salt);
+  var hash = person.password_hash == null ? '' : String(person.password_hash).trim();
+  if (!salt || !hash) return { error: 'no_password' };
+  if (hashPassword_(String(req.password), salt) !== hash) return { error: 'invalid_credentials' };
+  var props = scriptProperties_();
+  if (!props) return { error: 'server_error' };
+  var token = newSessionToken_();
+  props.setProperty(SESSION_PREFIX + token, String(person.id));
+  return { token: token, person: publicPerson_(person) };
+}
+
+function logout_(token) {
+  if (!token) return;
+  var props = scriptProperties_();
+  if (props) props.deleteProperty(SESSION_PREFIX + String(token));
+}
+
+function ensureColumn_(sh, h, name) {
+  var idx = h.indexOf(name);
+  if (idx < 0) {
+    idx = h.length;
+    h.push(name);
+    sh.getRange(1, h.length).setValue(name).setFontWeight('bold');
+  }
+  return idx;
+}
+
+function updateUser_(req) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var people = readRows_('people');
+    var actor = sessionPerson_(req.token);
+    if (people.some(isActiveAdmin_) && !(actor && isActiveAdmin_(actor))) return { error: 'forbidden' };
+    var id = req.id == null ? '' : String(req.id);
+    var target = null;
+    var targetIndex = -1;
+    for (var i = 0; i < people.length; i++) {
+      if (String(people[i].id) === id) { target = people[i]; targetIndex = i; break; }
+    }
+    if (!target) return { error: 'not_found' };
+
+    var nextAdmin = isTrue_(target.is_admin);
+    var nextSalt = target.password_salt == null ? '' : String(target.password_salt);
+    var nextHash = target.password_hash == null ? '' : String(target.password_hash).trim();
+    if (req.password) {
+      nextSalt = newSalt_();
+      nextHash = hashPassword_(String(req.password), nextSalt);
+    }
+    if (Object.prototype.hasOwnProperty.call(req, 'is_admin')) nextAdmin = isTrue_(req.is_admin);
+    if (nextAdmin && !nextHash) return { error: 'password_required' };
+    if (isActiveAdmin_(target) && !nextAdmin) {
+      var otherAdmins = people.filter(function (p, i) { return i !== targetIndex && isActiveAdmin_(p); }).length;
+      if (otherAdmins === 0) return { error: 'last_admin' };
+    }
+
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('people');
+    if (!sh) return { error: 'not_found' };
+    var h = headers_(sh);
+    var idCol = h.indexOf('id');
+    if (idCol < 0) return { error: 'not_found' };
+    var values = sh.getDataRange().getValues();
+    var rowNum = -1;
+    for (var r = 1; r < values.length; r++) {
+      if (String(values[r][idCol]) === id) { rowNum = r + 1; break; }
+    }
+    if (rowNum < 0) return { error: 'not_found' };
+
+    var adminCol = ensureColumn_(sh, h, 'is_admin');
+    var saltCol = ensureColumn_(sh, h, 'password_salt');
+    var hashCol = ensureColumn_(sh, h, 'password_hash');
+    sh.getRange(rowNum, adminCol + 1).setValue(nextAdmin);
+    sh.getRange(rowNum, saltCol + 1).setNumberFormat('@').setValue(nextSalt);
+    sh.getRange(rowNum, hashCol + 1).setNumberFormat('@').setValue(nextHash);
+
+    return {
+      person: publicPerson_({
+        id: target.id, name: target.name, sort: target.sort,
+        is_admin: nextAdmin, password_hash: nextHash
+      })
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** ops: [{op:'insert', sheet, row}, {op:'update', sheet, id, fields}, {op:'delete', sheet, id}] */
@@ -141,6 +334,7 @@ function batch_(ops) {
       };
       if (op.op === 'insert') {
         var row = op.row || {};
+        if (op.sheet === 'people') stripPeopleAuth_(row);
         if (!row.id) row.id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         ensure(row);
         if (op.sheet === 'tasks') ensure({ calendar_event_id: '' });
@@ -157,6 +351,7 @@ function batch_(ops) {
         var r = findRow(op.id);
         if (r < 0) { results.push({ id: op.id, missing: true }); return; }
         var fields = op.fields || {};
+        if (op.sheet === 'people') stripPeopleAuth_(fields);
         delete fields.id;
         ensure(fields);
         if (op.sheet === 'tasks') ensure({ calendar_event_id: '' });
@@ -172,6 +367,14 @@ function batch_(ops) {
       } else if (op.op === 'delete') {
         var d = findRow(op.id);
         if (d > 0) {
+          if (op.sheet === 'people') {
+            var peopleRows = readRows_('people');
+            var deleting = peopleRows.find(function (p) { return String(p.id) === String(op.id); });
+            if (deleting && isActiveAdmin_(deleting) &&
+                peopleRows.filter(isActiveAdmin_).length === 1) {
+              throw new Error('last_admin');
+            }
+          }
           var deletedEventId = '';
           if (op.sheet === 'tasks') {
             var eventCol = h.indexOf('calendar_event_id');

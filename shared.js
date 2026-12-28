@@ -95,10 +95,18 @@ function normalizePeople(rows) {
             id: String(row && row.id != null ? row.id : ''),
             name: row && row.name != null ? String(row.name).trim() : '',
             sort: Number(row && row.sort) || 0,
+            is_admin: !!(row && row.is_admin),
+            has_password: !!(row && row.has_password),
         }))
         .filter(person => person.id && person.name)
         .sort((a, b) => a.sort - b.sort)
-        .map(person => ({ id: person.id, name: person.name, sort: person.sort }));
+        .map(person => ({
+            id: person.id,
+            name: person.name,
+            sort: person.sort,
+            is_admin: person.is_admin,
+            has_password: person.has_password,
+        }));
 }
 
 // Task descriptions are stored as a small Markdown subset: **bold** inline,

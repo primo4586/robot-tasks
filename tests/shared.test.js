@@ -124,10 +124,13 @@ test('normalizePeople sorts, trims and drops blank rows', () => {
         { id: 4, name: 'No sort' },
     ]);
     assert.strictEqual(JSON.stringify(people), JSON.stringify([
-        { id: '4', name: 'No sort', sort: 0 },
-        { id: '1', name: 'איתי', sort: 1 },
-        { id: '2', name: 'דנה', sort: 2 },
+        { id: '4', name: 'No sort', sort: 0, is_admin: false, has_password: false },
+        { id: '1', name: 'איתי', sort: 1, is_admin: false, has_password: false },
+        { id: '2', name: 'דנה', sort: 2, is_admin: false, has_password: false },
     ]));
+    const admins = api.normalizePeople([{ id: 1, name: 'דנה', sort: 0, is_admin: true, has_password: true }]);
+    assert.strictEqual(admins[0].is_admin, true);
+    assert.strictEqual(admins[0].has_password, true);
     assert.strictEqual(api.normalizePeople(null).length, 0);
 });
 

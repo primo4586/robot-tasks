@@ -153,10 +153,26 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   below. The select defaults to `לא משויך/ת` and lists the managed people.
   The task modal also has a full-width `אחראי/ת` select after the deadline.
   Selects shrink so a row fits a 390px phone.
+- **Corner buttons:** two translucent-white pills on the navy header, fixed
+  top corners: ⚙️ ניהול at the top-left (`left: 14px`) and auth at the
+  top-right (`right: 14px`). The auth pill reads `🔑 התחברות` when signed out
+  and `👤 name · יציאה` when signed in, truncating with ellipsis and capped at
+  `calc(50vw - 20px)` so both pills fit a 390px phone; `hidden` removes
+  either pill. Only admins (or everyone during first-admin bootstrap) get the
+  manage pill.
+- **Login modal:** standard modal card (bottom sheet on phones) titled
+  `התחברות`: person select (`מי אתם?`), password input (`סיסמה`), inline
+  `.form-error` message in the overdue red `#c62828`, secondary `ביטול` and
+  primary `התחברות` buttons. Errors stay inline inside the modal; wrong
+  password and no-password-yet each get a plain Hebrew sentence.
 - **Management modal:** title `ניהול`, two sections separated by a hairline:
   `תת-צוותים` and `חברי צוות`. Both use the same input + delete row and
   add-input + button pattern. The modal scrolls vertically when the list
-  grows.
+  grows. During first-admin bootstrap a `.manage-hint` note on `#e9edf5`
+  with navy text explains that a password plus `מנהל/ת` creates the first
+  admin. Each person row adds a wrapping `.person-auth-row` under the name
+  row: password status (`סיסמה מוגדרת` / `אין סיסמה`), password input,
+  small secondary save button, and an orange-accented `מנהל/ת` checkbox.
 - **Dashboard task:** white card, 6px inline-start urgency edge, bold title
   + deadline chip. Done tasks: transparent background, quiet, under divider.
   A task with a description or subtasks gets the same reveal bar as the

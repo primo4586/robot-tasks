@@ -90,10 +90,10 @@ header h1 {
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
-.manage-corner-btn {
+.manage-corner-btn,
+.auth-corner-btn {
     position: fixed;
     top: 14px;
-    left: 14px;
     z-index: 900;
     display: flex;
     align-items: center;
@@ -112,9 +112,28 @@ header h1 {
     touch-action: manipulation;
 }
 
-.manage-corner-btn:hover {
+.manage-corner-btn {
+    left: 14px;
+}
+
+.auth-corner-btn {
+    right: 14px;
+    display: block;
+    max-width: calc(50vw - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.manage-corner-btn:hover,
+.auth-corner-btn:hover {
     background: rgba(255, 255, 255, 0.24);
     transform: translateY(-1px);
+}
+
+.manage-corner-btn[hidden],
+.auth-corner-btn[hidden] {
+    display: none;
 }
 
 .task-board {
@@ -547,6 +566,23 @@ header h1 {
     justify-content: flex-end;
 }
 
+.form-error {
+    margin-bottom: 12px;
+    color: #c62828;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.manage-hint {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #e9edf5;
+    color: var(--navy);
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+
 .manage-section + .manage-section {
     margin-top: 22px;
     padding-top: 18px;
@@ -592,6 +628,71 @@ header h1 {
 .subteam-add {
     display: flex;
     gap: 10px;
+}
+
+.person-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.person-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.person-auth-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.person-password-status {
+    flex-shrink: 0;
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.person-auth-row input[type="password"] {
+    flex: 1 1 150px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.person-auth-row input[type="password"]:focus {
+    outline: none;
+    border-color: var(--orange);
+}
+
+.admin-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.admin-toggle input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--orange);
+    cursor: pointer;
+}
+
+.btn-small {
+    padding: 7px 12px;
+    font-size: 0.9rem;
 }
 
 /* Task card: subtask checklist panel + collapsible description */

@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const vm = require('node:vm');
 
@@ -64,11 +65,24 @@ function makeSpreadsheet(list) {
 
 function loadBackend(list, extra) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+    const propsMap = {};
+    let uuidSeq = 0;
     const sandbox = Object.assign({
         SpreadsheetApp: { getActiveSpreadsheet: () => makeSpreadsheet(list) },
         LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
         Utilities: {
             formatDate: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+            getUuid: () => 'uuid-' + (++uuidSeq) + '-' + Math.random().toString(36).slice(2),
+            computeDigest: (algorithm, value) => [...crypto.createHash('sha256').update(String(value)).digest()],
+            DigestAlgorithm: { SHA_256: 'SHA_256' },
+            Charset: { UTF_8: 'UTF_8' },
+        },
+        PropertiesService: {
+            getScriptProperties: () => ({
+                getProperty: k => (Object.prototype.hasOwnProperty.call(propsMap, k) ? propsMap[k] : null),
+                setProperty: (k, v) => { propsMap[k] = String(v); },
+                deleteProperty: k => { delete propsMap[k]; },
+            }),
         },
         Session: { getScriptTimeZone: () => 'Asia/Jerusalem' },
         ContentService: {
@@ -137,6 +151,7 @@ function makeCalendarEnv() {
             getScriptProperties: () => ({
                 getProperty: k => propsMap[k] || null,
                 setProperty: (k, v) => { propsMap[k] = v; },
+                deleteProperty: k => { delete propsMap[k]; },
             }),
         },
         Logger: { log: () => {} },
@@ -161,7 +176,7 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     const tasks = list.find(s => s.name === 'tasks');
     assert.deepStrictEqual(tasks.rows[0], ['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id']);
     const people = list.find(s => s.name === 'people');
-    assert.deepStrictEqual(people.rows, [['id', 'name', 'sort']]);
+    assert.deepStrictEqual(people.rows, [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']]);
 });
 
 test('batch ensure() appends the new columns to a legacy tasks sheet', () => {
@@ -207,9 +222,11 @@ test('board returns people and batch creates a missing people tab with headers',
         ops: [{ op: 'insert', sheet: 'people', row: { id: 'p1', name: 'דנה', sort: 1 } }],
     });
     const people = list.find(s => s.name === 'people');
-    assert.deepStrictEqual(people.rows[0], ['id', 'name', 'sort']);
+    assert.deepStrictEqual(people.rows[0], ['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']);
     board = post(api, { action: 'board' });
     assert.strictEqual(board.people[0].name, 'דנה');
+    assert.strictEqual(board.people[0].is_admin, false);
+    assert.strictEqual(board.people[0].has_password, false);
 });
 
 test('board returns rows with string booleans converted', () => {
@@ -399,4 +416,104 @@ test('calendar failures never block Sheet writes, and syncCalendar repairs drift
     assert.strictEqual(cal.events.size, 0);
     board = post(api, { action: 'board' });
     assert.strictEqual(board.tasks.find(t => t.id === 'd1').calendar_event_id, '');
+});
+
+test('accounts: passwords are salted hashes, admin bootstrap locks settings, and login sessions work', () => {
+    const list = [];
+    const api = loadBackend(list);
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'people', row: { id: 'p1', name: 'דנה', sort: 0 } },
+            { op: 'insert', sheet: 'people', row: { id: 'p2', name: 'איתי', sort: 1 } },
+        ],
+    });
+
+    // Bootstrap: no active admin yet, so the first password + admin can be set.
+    const setPwd = post(api, { action: 'update_user', id: 'p1', password: 'סוד-123' });
+    assert.strictEqual(setPwd.person.has_password, true);
+    assert.strictEqual(setPwd.person.is_admin, false);
+    let board = post(api, { action: 'board' });
+    const listed = board.people.find(p => p.id === 'p1');
+    assert.strictEqual(listed.has_password, true);
+    assert.strictEqual(listed.is_admin, false);
+    assert.ok(!('password_hash' in listed) && !('password_salt' in listed), 'hashes never leave the backend');
+    assert.ok(!JSON.stringify(board).includes('password_hash'));
+    assert.ok(!JSON.stringify(board).includes('סוד-123'));
+
+    const peopleSheet = list.find(s => s.name === 'people');
+    const h = peopleSheet.rows[0];
+    const row = peopleSheet.rows.find(r => r[h.indexOf('id')] === 'p1');
+    const salt = row[h.indexOf('password_salt')];
+    const hash = row[h.indexOf('password_hash')];
+    assert.ok(salt && hash && hash !== 'סוד-123', 'the password must be stored as a hash, never plaintext');
+
+    const promoted = post(api, { action: 'update_user', id: 'p1', is_admin: true });
+    assert.strictEqual(promoted.person.is_admin, true);
+
+    // Once an admin exists, settings writes and account changes need an admin token.
+    assert.strictEqual(post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'subteams', row: { id: 'x', name: 'x', sort: 9 } }] }).error, 'forbidden');
+    assert.strictEqual(post(api, { action: 'update_user', id: 'p2', is_admin: true }).error, 'forbidden');
+    assert.strictEqual(post(api, { action: 'update_user', id: 'p1', is_admin: false }).error, 'forbidden');
+
+    assert.strictEqual(post(api, { action: 'login', id: 'p1', password: 'wrong' }).error, 'invalid_credentials');
+    assert.strictEqual(post(api, { action: 'login', id: 'p1', password: '' }).error, 'invalid_credentials');
+    assert.strictEqual(post(api, { action: 'login', id: 'p2', password: 'anything' }).error, 'no_password');
+    assert.strictEqual(post(api, { action: 'login', id: 'nope', password: 'anything' }).error, 'invalid_credentials');
+
+    const login = post(api, { action: 'login', id: 'p1', password: 'סוד-123' });
+    assert.ok(login.token);
+    assert.strictEqual(login.person.is_admin, true);
+    const token = login.token;
+    assert.strictEqual(post(api, { action: 'session', token }).person.id, 'p1');
+    assert.strictEqual(post(api, { action: 'session', token: 'bad-token' }).person, null);
+
+    // An admin can manage settings and other accounts.
+    const settings = post(api, {
+        action: 'batch', token,
+        ops: [{ op: 'insert', sheet: 'subteams', row: { id: 'media', name: 'מדיה', sort: 4 } }],
+    });
+    assert.strictEqual(settings.results[0].id, 'media');
+    const secondPwd = post(api, { action: 'update_user', token, id: 'p2', password: 'סוד-123' });
+    assert.strictEqual(secondPwd.person.has_password, true);
+    const row2 = peopleSheet.rows.find(r => r[h.indexOf('id')] === 'p2');
+    assert.notStrictEqual(row2[h.indexOf('password_hash')], hash, 'same password gets a different salt/hash');
+
+    const userLogin = post(api, { action: 'login', id: 'p2', password: 'סוד-123' });
+    assert.ok(userLogin.token);
+    assert.strictEqual(userLogin.person.is_admin, false);
+    assert.strictEqual(post(api, { action: 'update_user', token: userLogin.token, id: 'p2', is_admin: true }).error, 'forbidden');
+    assert.strictEqual(post(api, { action: 'batch', token: userLogin.token, ops: [{ op: 'update', sheet: 'people', id: 'p2', fields: { name: 'x' } }] }).error, 'forbidden');
+
+    // Promotion needs a password; the last admin cannot be removed.
+    post(api, { action: 'batch', token, ops: [{ op: 'insert', sheet: 'people', row: { id: 'p3', name: 'נועה', sort: 2 } }] });
+    assert.strictEqual(post(api, { action: 'update_user', token, id: 'p3', is_admin: true }).error, 'password_required');
+    assert.strictEqual(post(api, { action: 'update_user', token, id: 'p1', is_admin: false }).error, 'last_admin');
+    const deleteLast = post(api, { action: 'batch', token, ops: [{ op: 'delete', sheet: 'people', id: 'p1' }] });
+    assert.match(deleteLast.message, /last_admin/);
+
+    // Normal batch writes cannot forge auth columns.
+    post(api, { action: 'batch', token, ops: [{ op: 'update', sheet: 'people', id: 'p3', fields: { name: 'נועה ב', is_admin: true } }] });
+    board = post(api, { action: 'board' });
+    const forged = board.people.find(p => p.id === 'p3');
+    assert.strictEqual(forged.name, 'נועה ב');
+    assert.strictEqual(forged.is_admin, false);
+
+    post(api, { action: 'logout', token });
+    assert.strictEqual(post(api, { action: 'session', token }).person, null);
+    assert.strictEqual(post(api, { action: 'update_user', token, id: 'p3', password: 'x' }).error, 'forbidden');
+});
+
+test('legacy people rows without auth columns stay readable', () => {
+    const legacyPeople = makeSheet('people', [
+        ['id', 'name', 'sort'],
+        ['p1', 'דנה', '0'],
+    ]);
+    const api = loadBackend([legacyPeople]);
+    const board = post(api, { action: 'board' });
+    assert.strictEqual(board.people.length, 1);
+    assert.strictEqual(board.people[0].name, 'דנה');
+    assert.strictEqual(board.people[0].is_admin, false);
+    assert.strictEqual(board.people[0].has_password, false);
 });

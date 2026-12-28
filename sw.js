@@ -1,7 +1,7 @@
 // Offline shell cache. Network-first so online visitors always get the fresh
 // page; the cache is only the fallback when the network is unavailable.
 // Bump SW_VERSION together with ?v=N on both pages (see AGENTS.md rule 7).
-const SW_VERSION = 21;
+const SW_VERSION = 22;
 const CACHE = 'frc4586-shell-v' + SW_VERSION;
 const ASSETS = [
     './',

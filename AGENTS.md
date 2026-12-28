@@ -62,9 +62,14 @@ A Google Sheet behind an Apps Script web app is the single source of truth.
     against the live backend (or the local mock when exercising writes), not
     just "the code looks right". A change is not done until someone has seen
     it work.
-12. **Auth is deliberately not built yet.** Do not add login flows unasked.
-    Keep the door open: every write goes through the API (no client-side
-    trust), and no secret ever lives in the frontend.
+12. **Auth gates settings and accounts, not tasks.** Admin accounts (people
+    with a password and `is_admin`) see the settings UI; account/people/
+    subteam writes require an admin session once an active admin exists
+    (bootstrap is open until then). Keep every write going through the API
+    (no client-side trust), keep passwords salted/hashed server-side, and
+    never send hashes/salts or plaintext passwords to the frontend. Tasks
+    stay open to everyone on purpose; do not add login walls to task editing
+    or the dashboard without being asked.
 
 ## Workflow for every change
 

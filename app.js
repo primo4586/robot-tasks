@@ -3,6 +3,23 @@ const POLL_MS = 10 * 1000; // 10s
 
 const Local = createBoardCache(localStorage, 'frc4586-tasks');
 const PENDING_KEY = 'frc4586-pending-ops';
+const AUTH_KEY = 'frc4586-auth';
+
+function readAuth() {
+    try {
+        const data = JSON.parse(localStorage.getItem(AUTH_KEY));
+        if (data && data.token && data.person && data.person.id) return data;
+    } catch (e) {}
+    return null;
+}
+
+function setAuth(value) {
+    auth = value || null;
+    if (auth) localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+    else localStorage.removeItem(AUTH_KEY);
+}
+
+let auth = readAuth();
 
 const state = {
     subteams: [],
@@ -24,6 +41,12 @@ function applyBoard(subteams, tasks, people) {
     state.subteams = subteams;
     state.tasks = tasks;
     state.people = people || [];
+    if (auth && auth.person) {
+        const me = state.people.find(p => p.id === auth.person.id);
+        if (me && me.name && me.name !== auth.person.name) {
+            setAuth({ token: auth.token, person: Object.assign({}, auth.person, { name: me.name }) });
+        }
+    }
     if (!state.subteams.some(s => s.id === state.activeSubteam)) {
         state.activeSubteam = state.subteams[0] ? state.subteams[0].id : null;
     }
@@ -78,14 +101,35 @@ async function refreshFromRemote() {
     render();
 }
 
+function isSettingsOp(op) {
+    return !!op && (op.sheet === 'people' || op.sheet === 'subteams');
+}
+
 async function flushPending() {
+    let warned = false;
     while (readQueue().length > 0) {
         if (navigator.onLine === false) return;
         const batch = readQueue().slice(0, 200);
-        await apiPost({ action: 'batch', ops: batch });
-        const queue = readQueue();
-        queue.splice(0, batch.length);
-        writeQueue(queue);
+        try {
+            await apiPost({ action: 'batch', ops: batch, token: auth ? auth.token : '' });
+            const queue = readQueue();
+            queue.splice(0, batch.length);
+            writeQueue(queue);
+        } catch (err) {
+            if (err && err.message === 'forbidden' && batch.some(isSettingsOp)) {
+                // A queued settings change made by a since-logged-out admin
+                // must not wedge task edits behind it.
+                const rest = readQueue().slice(batch.length);
+                const kept = batch.filter(op => !isSettingsOp(op));
+                writeQueue(kept.concat(rest));
+                if (!warned) {
+                    warned = true;
+                    alert('שינויי ההגדרות לא נשמרו כי נדרשת התחברות של חשבון מנהל/ת.');
+                }
+                continue;
+            }
+            throw err;
+        }
     }
 }
 
@@ -123,6 +167,100 @@ function commit(ops) {
     syncNow();
 }
 
+function isActiveAdmin(person) {
+    return !!(person && person.is_admin && person.has_password);
+}
+
+function hasActiveAdmin() {
+    return state.people.some(isActiveAdmin);
+}
+
+function isAdminSession() {
+    return !!(auth && auth.person && auth.person.is_admin);
+}
+
+function canManageSettings() {
+    if (!configured) return true;
+    return isAdminSession() || !hasActiveAdmin();
+}
+
+function renderAuthUI() {
+    const authBtn = document.getElementById('auth-btn');
+    const manageBtn = document.getElementById('manage-btn');
+    if (!authBtn || !manageBtn) return;
+    if (!configured) {
+        authBtn.hidden = true;
+        manageBtn.hidden = false;
+        return;
+    }
+    authBtn.hidden = false;
+    if (auth && auth.person) {
+        authBtn.textContent = '👤 ' + auth.person.name + ' · יציאה';
+        authBtn.title = 'יציאה מהחשבון';
+    } else {
+        authBtn.textContent = '🔑 התחברות';
+        authBtn.title = 'התחברות לחשבון';
+    }
+    manageBtn.hidden = !(canManageSettings() || subteamModal.classList.contains('active'));
+}
+
+function authErrorMessage(code) {
+    if (code === 'password_required') return 'כדי להפוך לחשבון מנהל/ת צריך קודם לקבוע סיסמה.';
+    if (code === 'last_admin') return 'צריך להשאיר לפחות חשבון מנהל/ת אחד.';
+    if (code === 'forbidden') return 'רק חשבון מנהל/ת יכול לשנות את ההגדרות. התחברו מחדש.';
+    if (code === 'not_found') return 'המשתמש לא נמצא. רעננו את הדף ונסו שוב.';
+    return 'לא הצלחנו לשמור. נסו שוב.';
+}
+
+async function saveUserAuth(person, changes) {
+    try {
+        // Make sure a just-added person exists on the server before we
+        // try to attach a password or admin flag to them. syncNow also
+        // serializes against any flush already in flight.
+        await syncNow();
+        const data = await apiPost(Object.assign({
+            action: 'update_user',
+            token: auth ? auth.token : '',
+            id: person.id,
+        }, changes));
+        const updated = data.person || {};
+        person.is_admin = !!updated.is_admin;
+        person.has_password = !!updated.has_password;
+        const current = state.people.find(p => p.id === person.id);
+        if (current && current !== person) {
+            current.is_admin = !!updated.is_admin;
+            current.has_password = !!updated.has_password;
+        }
+        cacheBoard();
+        if (auth && auth.person && auth.person.id === person.id) {
+            setAuth({ token: auth.token, person: Object.assign({}, auth.person, updated) });
+        }
+        return updated;
+    } catch (err) {
+        const code = err && err.message;
+        alert(authErrorMessage(code));
+        if (code === 'forbidden') refreshSession();
+        return null;
+    }
+}
+
+async function refreshSession() {
+    if (!auth || !auth.token) return;
+    try {
+        const data = await apiPost({ action: 'session', token: auth.token });
+        if (!data.person) {
+            const wasOpen = subteamModal.classList.contains('active');
+            setAuth(null);
+            if (wasOpen) closeSubteamModal();
+        } else {
+            setAuth({ token: auth.token, person: data.person });
+        }
+    } catch (e) {
+        // Offline: keep the local session until the network returns.
+    }
+    renderAuthUI();
+}
+
 function renderTabs() {
     const tabs = document.getElementById('subteam-tabs');
     tabs.innerHTML = '';
@@ -140,6 +278,7 @@ function renderTabs() {
 }
 
 function render() {
+    renderAuthUI();
     if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = 'משימות ' + subteam.name;
@@ -438,15 +577,19 @@ function onDragEnd(e) {
 const subteamModal = document.getElementById('subteam-modal');
 
 function openSubteamModal() {
+    if (!canManageSettings()) return;
     renderSubteamRows();
     renderPeopleRows();
     document.getElementById('new-subteam-name').value = '';
     document.getElementById('new-person-name').value = '';
+    document.getElementById('manage-hint').hidden = !configured || hasActiveAdmin();
     subteamModal.classList.add('active');
+    renderAuthUI();
 }
 
 function closeSubteamModal() {
     subteamModal.classList.remove('active');
+    renderAuthUI();
 }
 
 function renderSubteamRows() {
@@ -554,7 +697,10 @@ function renderPeopleRows() {
 
     state.people.forEach(person => {
         const row = document.createElement('div');
-        row.className = 'subteam-row';
+        row.className = 'person-row';
+
+        const top = document.createElement('div');
+        top.className = 'subteam-row';
 
         const input = document.createElement('input');
         input.type = 'text';
@@ -589,9 +735,15 @@ function renderPeopleRows() {
         remove.textContent = '🗑️';
         remove.title = 'הסרת חבר/ת צוות';
         remove.addEventListener('click', () => {
+            if (person.is_admin && person.has_password &&
+                state.people.filter(isActiveAdmin).length <= 1) {
+                alert('צריך להשאיר לפחות חשבון מנהל/ת אחד.');
+                return;
+            }
             const used = countPersonAssignments(person.name);
             const note = used > 0 ? ` השיוך של ${used === 1 ? 'פריט אחד' : `${used} פריטים`} יימחק.` : '';
             if (!confirm(`להסיר את "${person.name}" מהרשימה?${note}`)) return;
+            const wasMe = auth && auth.person && auth.person.id === person.id;
             state.people = state.people.filter(p => p.id !== person.id);
             const ops = [
                 { op: 'delete', sheet: 'people', id: person.id },
@@ -601,10 +753,90 @@ function renderPeopleRows() {
             render();
             renderPeopleRows();
             commit(ops);
+            if (wasMe) {
+                setAuth(null);
+                closeSubteamModal();
+            }
         });
 
-        row.appendChild(input);
-        row.appendChild(remove);
+        top.appendChild(input);
+        top.appendChild(remove);
+        row.appendChild(top);
+
+        if (configured) {
+            const authRow = document.createElement('div');
+            authRow.className = 'person-auth-row';
+
+            const status = document.createElement('span');
+            status.className = 'person-password-status';
+            status.textContent = person.has_password ? 'סיסמה מוגדרת' : 'אין סיסמה';
+            authRow.appendChild(status);
+
+            const pwd = document.createElement('input');
+            pwd.type = 'password';
+            pwd.dir = 'auto';
+            pwd.autocomplete = 'new-password';
+            pwd.placeholder = person.has_password ? 'סיסמה חדשה' : 'קביעת סיסמה';
+            pwd.setAttribute('aria-label', 'סיסמה עבור ' + person.name);
+
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.className = 'btn-secondary btn-small';
+            save.textContent = 'שמירת סיסמה';
+            const savePassword = async () => {
+                if (!pwd.value) {
+                    alert('הזינו סיסמה.');
+                    pwd.focus();
+                    return;
+                }
+                save.disabled = true;
+                const updated = await saveUserAuth(person, { password: pwd.value });
+                save.disabled = false;
+                if (!updated) return;
+                pwd.value = '';
+                renderPeopleRows();
+            };
+            save.addEventListener('click', savePassword);
+            pwd.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    savePassword();
+                }
+            });
+            authRow.appendChild(pwd);
+            authRow.appendChild(save);
+
+            const adminLabel = document.createElement('label');
+            adminLabel.className = 'admin-toggle';
+            const adminCheck = document.createElement('input');
+            adminCheck.type = 'checkbox';
+            adminCheck.checked = !!person.is_admin;
+            adminCheck.addEventListener('change', async () => {
+                const hadAdmin = hasActiveAdmin();
+                adminCheck.disabled = true;
+                const updated = await saveUserAuth(person, { is_admin: adminCheck.checked });
+                if (!updated) {
+                    adminCheck.checked = !!person.is_admin;
+                    adminCheck.disabled = false;
+                    return;
+                }
+                renderPeopleRows();
+                renderAuthUI();
+                if (!hadAdmin && hasActiveAdmin()) {
+                    closeSubteamModal();
+                    openLoginModal(person.id);
+                } else if (auth && auth.person && auth.person.id === person.id && !person.is_admin) {
+                    closeSubteamModal();
+                }
+            });
+            adminLabel.appendChild(adminCheck);
+            const adminText = document.createElement('span');
+            adminText.textContent = 'מנהל/ת';
+            adminLabel.appendChild(adminText);
+            authRow.appendChild(adminLabel);
+            row.appendChild(authRow);
+        }
+
         rows.appendChild(row);
     });
 }
@@ -644,6 +876,84 @@ document.getElementById('add-person-btn').addEventListener('click', () => {
     cacheBoard();
     renderPeopleRows();
     commit([{ op: 'insert', sheet: 'people', row: { id: person.id, name, sort: person.sort } }]);
+});
+
+const loginModal = document.getElementById('login-modal');
+const loginForm = document.getElementById('login-form');
+
+function setLoginError(message) {
+    const el = document.getElementById('login-error');
+    el.textContent = message || '';
+    el.hidden = !message;
+}
+
+function openLoginModal(prefillId) {
+    const select = document.getElementById('login-person');
+    select.innerHTML = '';
+    state.people.forEach(person => {
+        const option = document.createElement('option');
+        option.value = person.id;
+        option.textContent = person.name;
+        select.appendChild(option);
+    });
+    if (state.people.length === 0) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'אין חברי צוות עדיין';
+        select.appendChild(option);
+    }
+    if (prefillId && state.people.some(p => p.id === prefillId)) select.value = prefillId;
+    document.getElementById('login-password').value = '';
+    setLoginError('');
+    loginModal.classList.add('active');
+    if (state.people.length > 0) document.getElementById('login-password').focus();
+    else select.focus();
+}
+
+function closeLoginModal() {
+    loginModal.classList.remove('active');
+    document.getElementById('login-password').value = '';
+    setLoginError('');
+}
+
+document.getElementById('auth-btn').addEventListener('click', () => {
+    if (!auth) {
+        openLoginModal();
+        return;
+    }
+    const token = auth.token;
+    setAuth(null);
+    renderAuthUI();
+    apiPost({ action: 'logout', token }).catch(() => {});
+});
+
+document.getElementById('login-close').addEventListener('click', closeLoginModal);
+document.getElementById('login-cancel').addEventListener('click', closeLoginModal);
+loginModal.addEventListener('click', e => {
+    if (e.target === loginModal) closeLoginModal();
+});
+
+loginForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = document.getElementById('login-person').value;
+    const password = document.getElementById('login-password').value;
+    if (!id || !password) {
+        setLoginError('בחרו את השם והזינו סיסמה.');
+        return;
+    }
+    const submit = document.getElementById('login-submit');
+    submit.disabled = true;
+    try {
+        const data = await apiPost({ action: 'login', id, password });
+        setAuth({ token: data.token, person: data.person });
+        closeLoginModal();
+        renderAuthUI();
+    } catch (err) {
+        const code = err && err.message;
+        setLoginError(code === 'no_password' ? 'עדיין לא הוגדרה סיסמה למשתמש הזה.' : 'סיסמה שגויה. נסו שוב.');
+    } finally {
+        submit.disabled = false;
+    }
 });
 
 const modal = document.getElementById('task-modal');
@@ -898,9 +1208,11 @@ async function init() {
         applyBoard(DEFAULT_SUBTEAMS, {}, []);
         render();
     }
+    renderAuthUI();
     if (!configured) return;
-    await syncNow();
+    await Promise.all([syncNow(), refreshSession()]);
     if (!cached && !boardLoaded) renderStartupError();
+    renderAuthUI();
 }
 
 if (!configured) {

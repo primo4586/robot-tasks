@@ -6,6 +6,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 
 - **Subteam Lists**: Separate task list per subteam (Mechanical, Electrical, Programming, and Drive by default)
 - **Configurable Subteams & Team Members**: Add, rename, or delete subteams and team member names with the ⚙️ Manage button
+- **Accounts & Admin Settings**: Give a team member a password and mark them as admin (`מנהל/ת`). Only admin accounts see the ⚙️ Manage button and can change subteams, people, or accounts. Anyone can sign in to their own account with the 🔑 button and sign out again
 - **Task & Subtask Assignments**: Pick a responsible person for any task or subtask; their name shows as a badge on both pages, and renaming/removing a person updates assignments automatically
 - **Hebrew First**: RTL interface in Hebrew with Heebo font, and bidi handling so English task titles read correctly inside Hebrew lines
 - **Easy Task Management**: Add tasks with optional deadlines and custom color-coded tags, shown as pills on both pages
@@ -26,6 +27,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 5. Check the box to mark tasks as complete
 6. Drag tasks to reorder them
 7. Click the trash icon to delete a task
+8. Click 🔑 התחברות to sign in to your account; when signed in, the button shows your name and clicking it signs you out
 
 ## Running Locally
 
@@ -53,9 +55,25 @@ The site is static, so shared tasks live in a Google Sheet behind a small Google
 
 The Sheet is the source of truth. Tabs `subteams`, `tasks`, and `people` can be opened and fixed by hand at any time. If the `people` tab is missing, the updated `Code.gs` creates it on the first write.
 
+## Accounts and admin setup (one-time, ~5 min)
+
+Accounts are optional until someone creates the first admin. Tasks and the dashboard stay open to everyone; only the ⚙️ settings (subteams, people, passwords, admin flags) are restricted.
+
+1. Complete the **Sharing setup** above, then replace `Code.gs` in Apps Script with the current version from this repository and save.
+2. Publish the backend update: **Deploy → Manage deployments → pencil → Version: New version → Deploy** (same `/exec` URL, no change to `API_URL`).
+3. Open the site and click ⚙️ ניהול. While no admin exists, the window explains that you are setting up the first admin.
+4. Add a team member under "חברי צוות", set a password, and tick **מנהל/ת**. The window then asks you to sign in to that account; enter the password you just set.
+5. That account now sees ⚙️ ניהול. From there an admin can set or reset anyone's password, promote/demote admins (a password is required to be an admin), and add or remove people and subteams. The last admin cannot be demoted or removed.
+6. Passwords are salted and hashed in the `people` tab (`password_salt`, `password_hash`); they are never sent back to the browser. Old `people` rows without the new columns still load as non-admin accounts without a password.
+
+Notes:
+- Do step 2 before sharing the new site. Until the Sheet has an active admin, anyone who opens the site can claim the first admin account, so set it up right away.
+- Signing in is per browser and survives reloads. Sessions are stored in Apps Script Script Properties and end when you click your name to sign out.
+- Anyone can still add, edit, complete, and delete tasks without signing in; accounts gate settings and account management only.
+
 ## Google Calendar sync (one-time, ~10 min)
 
-The Apps Script backend mirrors open tasks that have a deadline onto a dedicated Google Calendar named `FRC 4586 משימות`. Each task becomes an all-day event on its deadline date. Editing a task updates its event; completing it, removing its deadline, or deleting it removes the event. Tasks without a deadline do not appear. The app never touches Google Calendar directly — the script does, using the team Google account. No login or secrets are added to the site.
+The Apps Script backend mirrors open tasks that have a deadline onto a dedicated Google Calendar named `FRC 4586 משימות`. Each task becomes an all-day event on its deadline date. Editing a task updates its event; completing it, removing its deadline, or deleting it removes the event. Tasks without a deadline do not appear. The app never touches Google Calendar directly — the script does, using the team Google account. No Google Calendar credentials or secrets are added to the site.
 
 1. Complete the **Sharing setup** above, then open the team Sheet → **Extensions → Apps Script**.
 2. Replace the code in `Code.gs` with the current `Code.gs` from this repository and save (Ctrl+S).
@@ -77,7 +95,7 @@ Notes:
 
 ## Future Enhancements
 
-- Authentication for team members
+- Self-service password change for team members
 - Shared task lists across team members
 - Task categories/priorities
 - Activity history

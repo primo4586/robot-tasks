@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=20` on every served asset, matching `SW_VERSION = 20`
+- Asset version: `v=21` on every served asset, matching `SW_VERSION = 21`
   in `sw.js`.
 - Tests: 34 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -87,6 +87,9 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - 10s polling restored.** Both pages had been polling every
+  500ms on `dev` (from the Apps Script URL change); restored to the documented
+  10s interval. Assets bumped to `v=21`, matching `SW_VERSION = 21`.
 - **2026-12-28 - Team members and assignments.** User wanted names added or
   removed in the management modal, assigned to any task or subtask, and shown
   as the person responsible on both pages. People live in a new `people` Sheet

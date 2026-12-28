@@ -1,5 +1,5 @@
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
-const POLL_MS = 500;
+const POLL_MS = 10 * 1000; // 10s
 
 const Local = createBoardCache(localStorage, 'frc4586-tasks');
 const PENDING_KEY = 'frc4586-pending-ops';

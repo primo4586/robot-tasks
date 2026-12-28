@@ -111,19 +111,27 @@ async function sendNotification(subscription, kind, env, fetchImpl = fetch, cryp
         kind,
         url: 'https://primo4586.github.io/robot-tasks/',
     };
-    const body = await encryptPush(subscription, payload, cryptoApi);
-    const authorization = await vapidAuthorization(subscription.endpoint, env, cryptoApi);
-    const response = await fetchImpl(subscription.endpoint, {
-        method: 'POST',
-        headers: {
-            Authorization: authorization,
-            'Content-Encoding': 'aes128gcm',
-            'Content-Type': 'application/octet-stream',
-            TTL: '86400',
-        },
-        body,
-    });
-    return response;
+    let stage = 'encrypting payload';
+    try {
+        const body = await encryptPush(subscription, payload, cryptoApi);
+        stage = 'signing VAPID request';
+        const authorization = await vapidAuthorization(subscription.endpoint, env, cryptoApi);
+        stage = 'calling push service';
+        return await fetchImpl(subscription.endpoint, {
+            method: 'POST',
+            headers: {
+                Authorization: authorization,
+                'Content-Encoding': 'aes128gcm',
+                'Content-Type': 'application/octet-stream',
+                TTL: '86400',
+            },
+            body,
+        });
+    } catch (error) {
+        console.error('Push delivery failed while ' + stage + ' (' +
+            (error && typeof error.name === 'string' ? error.name : 'Error') + ').');
+        throw error;
+    }
 }
 
 export async function handleRequest(request, env, fetchImpl = fetch, cryptoApi = crypto) {
@@ -158,7 +166,10 @@ export async function handleRequest(request, env, fetchImpl = fetch, cryptoApi =
         if (response.status === 404 || response.status === 410) {
             return Response.json({ error: 'subscription_expired' }, { status: response.status });
         }
-        if (!response.ok) return Response.json({ error: 'push_failed' }, { status: 502 });
+        if (!response.ok) {
+            console.error('Push service returned HTTP ' + response.status + '.');
+            return Response.json({ error: 'push_failed' }, { status: 502 });
+        }
         return Response.json({ ok: true });
     } catch (e) {
         return Response.json({ error: 'push_failed' }, { status: 502 });

@@ -174,6 +174,7 @@ Troubleshooting:
 - If enabling notifications says the server does not recognize the action, publish the current `Code.gs` as a new web-app version.
 - If push setup is missing, verify all three Apps Script Script Properties and the matching Cloudflare Worker variables/secrets.
 - If the VAPID keys are rejected, make sure the same key pair was used: the public key in Apps Script and the Worker must match the private key in the Worker.
+- If the Worker returns 502, check its Logs for the safe failure stage or push-service status; never share the VAPID private key or shared secret.
 - If the hourly reminder trigger fails with `now.getFullYear is not a function`, update the Apps Script project with the current `Code.gs`; time-driven triggers pass an event object, not a date.
 - The browser loads `sw.js` from the app's own origin; Cloudflare's Worker sends pushes only after that registration succeeds. A `service_worker` error happens before Cloudflare is contacted.
 - Use the HTTPS site (or `http://localhost`) rather than a `file://` page.

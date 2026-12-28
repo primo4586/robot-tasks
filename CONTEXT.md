@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
 - Asset version: `v=28` on every served asset, matching `SW_VERSION = 28`
   in `sw.js`.
-- Tests: 50 passing (`node --test`); CI status unchanged on `main`.
+- Tests: 51 passing (`node --test`); CI status unchanged on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.
@@ -158,6 +158,9 @@ the server subscription and always requests local unsubscribe.
   Apps Script triggers pass an event object to `checkDeadlineReminders`, not a
   `Date`. The function now uses the script's current date for that event shape;
   the backend regression test exercises the actual trigger argument.
+- **2026-12-28 - Diagnose Web Push 502 responses safely.** Worker logs now
+  report whether a failed push was during encryption, VAPID signing, or the
+  push service response status, without logging secrets, endpoints, or payloads.
 - **2026-12-28 - Test notification setup errors.** Centralize the client-side
   notification error mapping in the shared pure helpers, add coverage for
   configured/API/VAPID/browser failures, and include a safe error identifier

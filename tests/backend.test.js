@@ -839,13 +839,21 @@ test('scheduled deadline pushes run once per assigned person, task, and deadline
         endpoint: 'https://fcm.googleapis.com/fcm/send/a',
         keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
     } });
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const deadline = [
+        tomorrow.getFullYear(),
+        String(tomorrow.getMonth() + 1).padStart(2, '0'),
+        String(tomorrow.getDate()).padStart(2, '0'),
+    ].join('-');
     post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'tasks', row: {
         id: 'due', subteam_id: 'drive', title: 'Deadline title',
-        deadline: '2026-01-04', assignee: 'דנה', done: false,
+        deadline, assignee: 'דנה', done: false,
     } }] });
     const beforeReminders = requests.length;
-    assert.strictEqual(api.checkDeadlineReminders(new Date(2026, 0, 1)), 1);
-    assert.strictEqual(api.checkDeadlineReminders(new Date(2026, 0, 1)), 0);
+    const triggerEvent = { triggerUid: 'hourly-trigger' };
+    assert.strictEqual(api.checkDeadlineReminders(triggerEvent), 1);
+    assert.strictEqual(api.checkDeadlineReminders(triggerEvent), 0);
     const reminders = requests.slice(beforeReminders);
     assert.strictEqual(reminders.length, 1);
     assert.strictEqual(reminders[0].kind, 'deadline');

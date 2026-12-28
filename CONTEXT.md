@@ -154,6 +154,10 @@ the server subscription and always requests local unsubscribe.
   The reported `service_worker` failure happens before the Cloudflare sender:
   the browser registers same-origin `sw.js`, while Cloudflare sends pushes
   after registration. Assets bumped to `v=28`; 50 tests pass.
+- **2026-12-28 - Handle Apps Script reminder trigger events.** Time-driven
+  Apps Script triggers pass an event object to `checkDeadlineReminders`, not a
+  `Date`. The function now uses the script's current date for that event shape;
+  the backend regression test exercises the actual trigger argument.
 - **2026-12-28 - Test notification setup errors.** Centralize the client-side
   notification error mapping in the shared pure helpers, add coverage for
   configured/API/VAPID/browser failures, and include a safe error identifier

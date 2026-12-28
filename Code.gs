@@ -610,7 +610,8 @@ function checkDeadlineReminders(now) {
     var seen = {};
     readRows_(PUSH_REMINDERS_SHEET).forEach(function (row) { seen[String(row.id)] = true; });
     var people = readRows_('people');
-    var today = now ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) :
+    var today = Object.prototype.toString.call(now) === '[object Date]' ?
+      deadlineDate_(now) :
       deadlineDate_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'));
     if (!today) return 0;
     var lastDay = new Date(today);

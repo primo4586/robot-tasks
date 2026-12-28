@@ -1,4 +1,4 @@
-const DASH_POLL_MS = 100;
+const DASH_POLL_MS = 500;
 const RawCache = createBoardCache(localStorage, 'frc4586-board-raw');
 
 // Task ids the viewer opened on the wall. Kept outside the render so the

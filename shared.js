@@ -1,4 +1,4 @@
-const API_URL = 'https://script.google.com/macros/s/AKfycbwZqDvh-4YRdVkYFFoEPqkwRcTyCwT_CXE8eZERnFKyuf6BOprb2QdNMlPRCBFISF0X/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwJNVNPS085lVbFN3nRVfIWnjmxau3I8oS4z-n_SB9gOIEuUreGmRhnJeCTmkBEpY99/exec';
 
 const DEFAULT_SUBTEAMS = [
     { id: 'mechanical', name: 'מכניקה' },

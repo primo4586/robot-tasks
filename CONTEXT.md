@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=16` on every served asset, matching `SW_VERSION = 16`
+- Asset version: `v=17` on every served asset, matching `SW_VERSION = 17`
   in `sw.js`.
 - Tests: 30 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps

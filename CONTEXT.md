@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=18` on every served asset, matching `SW_VERSION = 18`
+- Asset version: `v=19` on every served asset, matching `SW_VERSION = 19`
   in `sw.js`.
 - Tests: 31 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -56,15 +56,19 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
-- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string) }`
+- Task: `{ id, subteam_id, title, deadline (ISO date or null), done (bool), sort (number), description (string), subtasks (string), tags (string), tag_colors (string) }`
 - Description is a tiny Markdown subset: `**bold**` inline, lines starting
   with `- ` are bullets. Stored as text; `descriptionToHtml` / `htmlToMd`
   in `shared.js` convert (escape-first, so user text can never inject HTML).
 - Subtasks are checklist lines `- [ ] text` / `- [x] text`, one per line;
   `parseSubtasks` / `serializeSubtasks` convert.
-- Tags are a free-form comma-separated string; `parseTags` /
-  `serializeTags` trim, drop empties and dedupe, and `createTagList` renders
-  the pills. One input in the add/edit modal; no tag manager or filtering.
+- Tags are comma-separated names; `parseTagEntries` / `serializeTagEntries`
+  trim, dedupe and pair each with a color. Colors live in `tag_colors` as a
+  JSON map keyed by tag name (`gray` is the default and omitted), so `tags`
+  stays plain names for older clients. The palette is `red, orange, yellow,
+  green, blue, purple, pink, gray`; `createTagList` renders colored pills.
+  The add/edit modal has tag rows with a name input and Hebrew color select;
+  no tag manager or filtering.
 - Subteam: `{ id, name }`
 - Sheet tabs: `subteams` and `tasks`, each with a header row. `Code.gs`
   converts stored strings to proper types on read; `normalizeRow` in
@@ -75,6 +79,14 @@ GETs; cross-origin API/font requests are untouched.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - Tag colors.** User asked to pick a color per tag from red,
+  orange, yellow, green, blue, purple, pink and gray. Colors are stored in a
+  separate `tag_colors` JSON cell keyed by tag name (`gray` is the default
+  and omitted), keeping `tags` plain names so old rows and clients stay
+  readable. Modal tags are rows with a name input, Hebrew color select and
+  delete button; `createTagList` paints the pills. Tag colors are labels
+  only and never signal urgency. Assets bumped to `v=19`, matching
+  `SW_VERSION = 19`.
 - **2026-12-28 - Custom tags.** Free-form comma-separated `tags` string on
   each task (new `tags` header column; `Code.gs` `ensure()` migrates the
   live Sheet on the next write, and `normalizeRow` defaults old rows/caches

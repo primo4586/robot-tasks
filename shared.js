@@ -84,6 +84,7 @@ function normalizeRow(row) {
         description: row.description ? String(row.description) : '',
         subtasks: row.subtasks ? String(row.subtasks) : '',
         tags: row.tags ? String(row.tags) : '',
+        tag_colors: row.tag_colors ? String(row.tag_colors) : '',
     };
 }
 
@@ -190,7 +191,22 @@ function serializeSubtasks(items) {
     return (items || []).map(it => '- [' + (it.done ? 'x' : ' ') + '] ' + it.text).join('\n');
 }
 
-// Tags are a free-form comma-separated list stored in one cell.
+// Tags are a free-form comma-separated list of names in one cell; their
+// chosen colors live in a separate JSON cell keyed by tag name, so the names
+// stay readable by older clients. Gray is the default and is not stored.
+const TAG_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray'];
+const TAG_COLOR_LABELS = {
+    red: 'אדום',
+    orange: 'כתום',
+    yellow: 'צהוב',
+    green: 'ירוק',
+    blue: 'כחול',
+    purple: 'סגול',
+    pink: 'ורוד',
+    gray: 'אפור',
+};
+const DEFAULT_TAG_COLOR = 'gray';
+
 function parseTags(text) {
     const tags = [];
     String(text == null ? '' : text).split(',').forEach(raw => {
@@ -200,19 +216,55 @@ function parseTags(text) {
     return tags;
 }
 
-function serializeTags(tags) {
-    return parseTags((tags || []).join(',')).join(', ');
+function parseTagColors(text) {
+    const colors = {};
+    if (!text) return colors;
+    try {
+        const data = JSON.parse(String(text));
+        if (data && typeof data === 'object' && !Array.isArray(data)) {
+            Object.keys(data).forEach(name => {
+                if (TAG_COLORS.includes(data[name])) colors[name] = data[name];
+            });
+        }
+    } catch (e) {
+        // Bad color data falls back to the default; the tag names still show.
+    }
+    return colors;
 }
 
-function createTagList(text) {
-    const tags = parseTags(text);
-    if (tags.length === 0) return null;
+function parseTagEntries(tagsText, colorsText) {
+    const colors = parseTagColors(colorsText);
+    return parseTags(tagsText).map(name => ({
+        name,
+        color: TAG_COLORS.includes(colors[name]) ? colors[name] : DEFAULT_TAG_COLOR,
+    }));
+}
+
+function serializeTagEntries(entries) {
+    const names = [];
+    const colors = {};
+    (entries || []).forEach(entry => {
+        const name = String(entry && entry.name != null ? entry.name : '').replace(/,/g, ' ').trim();
+        if (!name || names.includes(name)) return;
+        names.push(name);
+        const color = TAG_COLORS.includes(entry.color) ? entry.color : DEFAULT_TAG_COLOR;
+        if (color !== DEFAULT_TAG_COLOR) colors[name] = color;
+    });
+    return {
+        tags: names.join(', '),
+        tag_colors: Object.keys(colors).length ? JSON.stringify(colors) : '',
+    };
+}
+
+function createTagList(tagsText, colorsText) {
+    const entries = parseTagEntries(tagsText, colorsText);
+    if (entries.length === 0) return null;
     const list = document.createElement('div');
     list.className = 'task-tags';
-    tags.forEach(tag => {
+    entries.forEach(entry => {
         const chip = document.createElement('span');
-        chip.className = 'tag';
-        chip.textContent = tag;
+        chip.className = 'tag tag-color-' + entry.color;
+        chip.textContent = entry.name;
         list.appendChild(chip);
     });
     return list;

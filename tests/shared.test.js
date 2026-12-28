@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, parseTags, serializeTags };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, normalizeRow, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
         sandbox
     );
     return sandbox.__api;
@@ -104,10 +104,12 @@ test('normalizeRow coerces sheet strings to stable types', () => {
     assert.strictEqual(row.description, '');
     assert.strictEqual(row.subtasks, '');
     assert.strictEqual(row.tags, '');
-    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני' });
+    assert.strictEqual(row.tag_colors, '');
+    const rich = api.normalizeRow({ id: 8, subteam_id: 'm', title: 'x', deadline: '', done: 0, sort: 0, description: '**hi**', subtasks: '- [ ] a', tags: 'דחוף, מכני', tag_colors: '{"דחוף":"red"}' });
     assert.strictEqual(rich.description, '**hi**');
     assert.strictEqual(rich.subtasks, '- [ ] a');
     assert.strictEqual(rich.tags, 'דחוף, מכני');
+    assert.strictEqual(rich.tag_colors, '{"דחוף":"red"}');
 });
 
 test('descriptionToHtml escapes source text first, so markup can never inject HTML', () => {
@@ -172,13 +174,26 @@ test('subtask checklist lines parse and serialize', () => {
     assert.strictEqual(api.parseSubtasks(undefined).length, 0);
 });
 
-test('tags are trimmed, deduped and serialized comma-separated', () => {
+test('tags are trimmed, deduped, and keep their chosen color', () => {
     const api = loadShared();
+    assert.strictEqual(JSON.stringify(api.TAG_COLORS), JSON.stringify(['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray']));
     const tags = api.parseTags(' דחוף , מכני ,, דחוף , English ');
     assert.strictEqual(JSON.stringify(tags), JSON.stringify(['דחוף', 'מכני', 'English']));
-    assert.strictEqual(api.serializeTags(tags), 'דחוף, מכני, English');
-    assert.strictEqual(api.serializeTags(['  a ', 'a', '']), 'a');
-    assert.strictEqual(api.serializeTags([]), '');
+    assert.strictEqual(JSON.stringify(api.parseTagEntries('דחוף, מכני', '{"דחוף":"red","מכני":"purple"}')),
+        JSON.stringify([{ name: 'דחוף', color: 'red' }, { name: 'מכני', color: 'purple' }]));
+    // Old rows and bad color data fall back to gray.
+    assert.strictEqual(JSON.stringify(api.parseTagEntries('ישן, חדש', '')),
+        JSON.stringify([{ name: 'ישן', color: 'gray' }, { name: 'חדש', color: 'gray' }]));
+    assert.strictEqual(api.parseTagEntries('a, b', '{"a":"chartreuse","b":"blue"}')[0].color, 'gray');
+    assert.strictEqual(api.parseTagEntries('a', 'not json')[0].color, 'gray');
+    // Gray overrides are omitted; names are trimmed, deduped and comma-safe.
+    const out = api.serializeTagEntries([
+        { name: ' a ', color: 'red' }, { name: 'a', color: 'blue' },
+        { name: ' b ', color: 'gray' }, { name: 'c,d', color: 'pink' }, { name: '', color: 'red' },
+    ]);
+    assert.strictEqual(out.tags, 'a, b, c d');
+    assert.strictEqual(out.tag_colors, '{"a":"red","c d":"pink"}');
+    assert.strictEqual(api.serializeTagEntries([]).tag_colors, '');
     assert.strictEqual(api.parseTags(null).length, 0);
 });
 

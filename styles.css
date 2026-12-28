@@ -312,13 +312,23 @@ header h1 {
     margin-top: 6px;
 }
 
+/* User-selected tag labels. These colors never signal urgency. */
+.tag-color-red { --tag-bg: #fdecea; --tag-fg: #b3261e; }
+.tag-color-orange { --tag-bg: #fff1e2; --tag-fg: #c2410c; }
+.tag-color-yellow { --tag-bg: #fff6c7; --tag-fg: #7a5900; }
+.tag-color-green { --tag-bg: #e6f4ea; --tag-fg: #1e7a34; }
+.tag-color-blue { --tag-bg: #e7f0fd; --tag-fg: #1d4ed8; }
+.tag-color-purple { --tag-bg: #f0e8fd; --tag-fg: #6d28d9; }
+.tag-color-pink { --tag-bg: #fde7f1; --tag-fg: #be185d; }
+.tag-color-gray { --tag-bg: #e9edf5; --tag-fg: var(--navy); }
+
 .tag {
     display: inline-block;
     max-width: 100%;
     padding: 2px 9px;
     border-radius: 999px;
-    background: #e9edf5;
-    color: var(--navy);
+    background: var(--tag-bg, #e9edf5);
+    color: var(--tag-fg, var(--navy));
     font-size: 0.8rem;
     font-weight: 600;
     line-height: 1.5;
@@ -668,21 +678,24 @@ header h1 {
     border-color: var(--orange);
 }
 
-/* Modal: subtask checklist rows */
+/* Modal: subtask checklist rows + tag color rows */
 
-.subtask-rows {
+.subtask-rows,
+.tag-rows {
     display: flex;
     flex-direction: column;
     gap: 8px;
 }
 
-.modal-subtask-row {
+.modal-subtask-row,
+.modal-tag-row {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.modal-subtask-row input[type="text"] {
+.modal-subtask-row input[type="text"],
+.modal-tag-row input[type="text"] {
     flex: 1;
     width: auto;
     padding: 8px;
@@ -691,7 +704,42 @@ header h1 {
     font-size: 0.95rem;
 }
 
-.modal-subtask-row input[type="text"]:focus {
+.modal-subtask-row input[type="text"]:focus,
+.modal-tag-row input[type="text"]:focus {
+    outline: none;
+    border-color: var(--orange);
+}
+
+.tag-color-field {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.tag-color-dot {
+    position: absolute;
+    inset-inline-start: 8px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--tag-fg, var(--navy));
+    pointer-events: none;
+}
+
+.tag-color-select {
+    padding: 8px;
+    padding-inline-start: 23px;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.tag-color-select:focus {
     outline: none;
     border-color: var(--orange);
 }

@@ -44,7 +44,7 @@ function taskRow(task) {
     }
     row.appendChild(top);
 
-    const tags = createTagList(task.tags);
+    const tags = createTagList(task.tags, task.tag_colors);
     if (tags) row.appendChild(tags);
 
     // Same one-collapse pattern as the manage card: the reveal bar sits

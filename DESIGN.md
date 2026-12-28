@@ -58,6 +58,13 @@ overdue `#c62828` on `#fdecea` (border `#f3c1bd`); soon `#fff4e8` (border
 dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 `--navy`); muted/empty text `#8a93a6`, `#9aa4b2`.
 
+Tag label colors (user-chosen labels, never urgency signals) - each is a
+pill background with a dark text color of the same hue:
+red `#fdecea`/`#b3261e`; orange `#fff1e2`/`#c2410c`; yellow
+`#fff6c7`/`#7a5900`; green `#e6f4ea`/`#1e7a34`; blue `#e7f0fd`/`#1d4ed8`;
+purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
+`#e9edf5`/`var(--navy)`.
+
 ## Typography
 
 - **Heebo only**, from Google Fonts (400/500/600/700; the dashboard loads 800
@@ -116,11 +123,16 @@ dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
 - **Card description (manage page):** the rendered description
   (`.task-description`) sits under the checklist inside `.task-body`, in
   `--ink-soft`, bullets indented on the inline start.
-- **Tags:** neutral pills (`.task-tags`, flex-wrap, 6px gap; `.tag`
-  `#e9edf5` fill, `--navy` weight 600, 999px radius, 0.8rem on manage cards,
-  0.85rem on dashboard rows, 0.95rem at ≥1500px). They sit under the
-  deadline on manage cards and under the title row on dashboard rows, and
-  never use urgency colors.
+- **Tags:** colored label pills (`.task-tags`, flex-wrap, 6px gap; `.tag`
+  uses the tag palette above, weight 600, 999px radius, 0.8rem on manage
+  cards, 0.85rem on dashboard rows, 0.95rem at ≥1500px). They sit under the
+  deadline on manage cards and under the title row on dashboard rows. A tag
+  color is a user label only - it never changes card tints, edges, sorting or
+  deadline chips. Default gray is the old neutral pill.
+- **Tag rows (modal):** `dir="auto"` name input + color select showing the
+  Hebrew color names (אדום, כתום, צהוב, ירוק, כחול, סגול, ורוד, אפור) with a
+  colored dot preview + delete button per row; add button below. One blank
+  row shows when a task has no tags yet.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives

@@ -257,7 +257,7 @@ function taskItem(task, index) {
         content.appendChild(deadline);
     }
 
-    const tags = createTagList(task.tags);
+    const tags = createTagList(task.tags, task.tag_colors);
     if (tags) content.appendChild(tags);
 
     if (hasDetail) {
@@ -341,11 +341,12 @@ function taskItem(task, index) {
     return item;
 }
 
-function addTask(title, deadline, description, subtasks, tags) {
+function addTask(title, deadline, description, subtasks, tags, tagColors) {
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
-        description: description || '', subtasks: subtasks || '', tags: tags || '',
+        description: description || '', subtasks: subtasks || '',
+        tags: tags || '', tag_colors: tagColors || '',
     };
     tasks.push(task);
     cacheBoard();
@@ -355,7 +356,8 @@ function addTask(title, deadline, description, subtasks, tags) {
         sheet: 'tasks',
         row: {
             id: task.id, subteam_id: state.activeSubteam, title, deadline: task.deadline || '',
-            done: false, sort: task.sort, description: task.description, subtasks: task.subtasks, tags: task.tags,
+            done: false, sort: task.sort, description: task.description, subtasks: task.subtasks,
+            tags: task.tags, tag_colors: task.tag_colors,
         },
     }]);
 }
@@ -518,6 +520,7 @@ const descEditor = document.getElementById('task-description');
 
 let editingTaskId = null;
 let modalSubtasks = [];
+let modalTags = [];
 
 function openTaskModal(task) {
     editingTaskId = task ? task.id : null;
@@ -525,8 +528,10 @@ function openTaskModal(task) {
     document.getElementById('task-submit').textContent = task ? 'שמירה' : 'הוספה';
     document.getElementById('task-title').value = task ? task.title : '';
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
-    document.getElementById('task-tags').value = task ? parseTags(task.tags).join(', ') : '';
     descEditor.innerHTML = task ? descriptionToHtml(task.description) : '';
+    modalTags = parseTagEntries(task ? task.tags : '', task ? task.tag_colors : '');
+    if (modalTags.length === 0) modalTags.push({ name: '', color: DEFAULT_TAG_COLOR });
+    renderModalTags();
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
     renderModalSubtasks();
     modal.classList.add('active');
@@ -541,6 +546,7 @@ function closeModal() {
     form.reset();
     descEditor.innerHTML = '';
     modalSubtasks = [];
+    modalTags = [];
 }
 
 // WYSIWYG toolbar: exactly two commands. mousedown is kept from moving focus
@@ -615,6 +621,69 @@ document.getElementById('add-subtask-btn').addEventListener('click', () => {
     inputs[inputs.length - 1].focus();
 });
 
+function renderModalTags() {
+    const rows = document.getElementById('tag-rows');
+    rows.innerHTML = '';
+    modalTags.forEach((tag, i) => {
+        const row = document.createElement('div');
+        row.className = 'modal-tag-row';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.dir = 'auto';
+        input.placeholder = 'שם התגית';
+        input.value = tag.name;
+        input.addEventListener('input', () => { tag.name = input.value; });
+
+        const field = document.createElement('span');
+        field.className = 'tag-color-field';
+
+        const dot = document.createElement('span');
+        dot.className = 'tag-color-dot tag-color-' + tag.color;
+        dot.setAttribute('aria-hidden', 'true');
+
+        const select = document.createElement('select');
+        select.className = 'tag-color-select';
+        select.setAttribute('aria-label', 'צבע התגית');
+        TAG_COLORS.forEach(color => {
+            const option = document.createElement('option');
+            option.value = color;
+            option.textContent = TAG_COLOR_LABELS[color];
+            select.appendChild(option);
+        });
+        select.value = TAG_COLORS.includes(tag.color) ? tag.color : DEFAULT_TAG_COLOR;
+        select.addEventListener('change', () => {
+            tag.color = select.value;
+            dot.className = 'tag-color-dot tag-color-' + tag.color;
+        });
+
+        field.appendChild(dot);
+        field.appendChild(select);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'subtask-del';
+        del.textContent = '🗑️';
+        del.title = 'הסרת תגית';
+        del.addEventListener('click', () => {
+            modalTags.splice(i, 1);
+            renderModalTags();
+        });
+
+        row.appendChild(input);
+        row.appendChild(field);
+        row.appendChild(del);
+        rows.appendChild(row);
+    });
+}
+
+document.getElementById('add-tag-btn').addEventListener('click', () => {
+    modalTags.push({ name: '', color: DEFAULT_TAG_COLOR });
+    renderModalTags();
+    const inputs = document.querySelectorAll('#tag-rows input[type="text"]');
+    inputs[inputs.length - 1].focus();
+});
+
 modal.querySelector('.close-btn').addEventListener('click', closeModal);
 modal.querySelector('.cancel-btn').addEventListener('click', closeModal);
 modal.addEventListener('click', e => {
@@ -628,7 +697,7 @@ form.addEventListener('submit', e => {
     if (!title) return;
     const description = htmlToMd(descEditor.innerHTML);
     const subtasks = serializeSubtasks(modalSubtasks.filter(s => s.text.trim()));
-    const tags = serializeTags(parseTags(document.getElementById('task-tags').value));
+    const tagData = serializeTagEntries(modalTags);
     if (editingTaskId) {
         const task = tasksFor(state.activeSubteam).find(t => t.id === editingTaskId);
         if (task) {
@@ -636,16 +705,17 @@ form.addEventListener('submit', e => {
             task.deadline = deadline || null;
             task.description = description;
             task.subtasks = subtasks;
-            task.tags = tags;
+            task.tags = tagData.tags;
+            task.tag_colors = tagData.tag_colors;
             cacheBoard();
             render();
             commit([{
                 op: 'update', sheet: 'tasks', id: task.id,
-                fields: { title, deadline: task.deadline || '', description, subtasks, tags },
+                fields: { title, deadline: task.deadline || '', description, subtasks, tags: tagData.tags, tag_colors: tagData.tag_colors },
             }]);
         }
     } else {
-        addTask(title, deadline, description, subtasks, tags);
+        addTask(title, deadline, description, subtasks, tagData.tags, tagData.tag_colors);
     }
     closeModal();
 });

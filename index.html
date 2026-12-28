@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap"></noscript>
-    <link rel="stylesheet" href="styles.css?v=18">
+    <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
     <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים">⚙️ ניהול</button>
@@ -60,8 +60,11 @@
                     <input type="date" id="task-deadline">
                 </div>
                 <div class="form-group">
-                    <label for="task-tags">תגיות</label>
-                    <input type="text" id="task-tags" dir="auto" placeholder="דחוף, מכני (מופרדות בפסיק)">
+                    <label>תגיות</label>
+                    <div id="tag-rows" class="tag-rows"></div>
+                    <div class="subtask-controls">
+                        <button type="button" class="btn-secondary" id="add-tag-btn">+ הוספת תגית</button>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label>תיאור</label>
@@ -108,7 +111,7 @@
         </div>
     </div>
 
-    <script src="shared.js?v=18"></script>
-    <script src="app.js?v=18"></script>
+    <script src="shared.js?v=19"></script>
+    <script src="app.js?v=19"></script>
 </body>
 </html>

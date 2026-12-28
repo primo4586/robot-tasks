@@ -12,7 +12,7 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
 - Asset version: `v=28` on every served asset, matching `SW_VERSION = 28`
   in `sw.js`.
-- Tests: 52 passing (`node --test`); CI status unchanged on `main`.
+- Tests: 52 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.

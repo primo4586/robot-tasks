@@ -2,7 +2,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
-const { handleRequest } = require('../push-worker.mjs');
+const workerModule = require('../push-worker.mjs');
+const { handleRequest } = workerModule;
+const worker = workerModule.default;
 
 const encoder = new TextEncoder();
 
@@ -139,6 +141,27 @@ test('Worker preserves expired-subscription status so Apps Script can remove it'
     assert.deepStrictEqual(await response.json(), { error: 'subscription_expired' });
 });
 
+test('Worker entrypoint ignores Cloudflare execution context when sending pushes', async () => {
+    const { env, subscription } = await fixture();
+    const originalFetch = globalThis.fetch;
+    let called = false;
+    globalThis.fetch = async () => {
+        called = true;
+        return new Response(null, { status: 201 });
+    };
+    try {
+        const response = await worker.fetch(new Request('https://worker.test/send', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer test-secret' },
+            body: JSON.stringify({ subscription, kind: 'assigned' }),
+        }), env, { waitUntil() {} });
+        assert.strictEqual(response.status, 200);
+        assert.strictEqual(called, true);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
 test('Worker logs safe diagnostics for crypto and push-service failures', async () => {
     const { env, subscription } = await fixture();
     const messages = [];
@@ -163,6 +186,19 @@ test('Worker logs safe diagnostics for crypto and push-service failures', async 
         assert.strictEqual(providerFailure.status, 502);
         assert.match(messages[1], /push service returned HTTP 403/i);
         assert.ok(!messages[1].includes(env.PUSH_SHARED_SECRET));
+
+        const fetchFailure = await handleRequest(new Request('https://worker.test/send', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer test-secret' },
+            body: JSON.stringify({ subscription, kind: 'assigned' }),
+        }), env, async () => {
+            throw new TypeError('fetch failed for ' + subscription.endpoint);
+        }, webcrypto);
+        assert.strictEqual(fetchFailure.status, 502);
+        assert.match(messages[2], /calling push service \(TypeError: fetch failed for \[subscription endpoint\]\)/i);
+        assert.ok(!messages[2].includes(subscription.endpoint));
+        assert.ok(!messages[2].includes('test-endpoint'));
+        assert.ok(!messages[2].includes(env.PUSH_SHARED_SECRET));
     } finally {
         console.error = originalError;
     }

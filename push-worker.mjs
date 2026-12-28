@@ -128,8 +128,15 @@ async function sendNotification(subscription, kind, env, fetchImpl = fetch, cryp
             body,
         });
     } catch (error) {
-        console.error('Push delivery failed while ' + stage + ' (' +
-            (error && typeof error.name === 'string' ? error.name : 'Error') + ').');
+        const name = error && typeof error.name === 'string' ? error.name : 'Error';
+        const message = error && typeof error.message === 'string'
+            ? error.message
+                .replaceAll(subscription.endpoint, '[subscription endpoint]')
+                .replace(/https?:\/\/[^\s"'<>]+/g, '[URL]')
+                .slice(0, 160)
+            : '';
+        console.error('Push delivery failed while ' + stage + ' (' + name +
+            (message ? ': ' + message : '') + ').');
         throw error;
     }
 }
@@ -176,4 +183,8 @@ export async function handleRequest(request, env, fetchImpl = fetch, cryptoApi =
     }
 }
 
-export default { fetch: handleRequest };
+export default {
+    fetch(request, env) {
+        return handleRequest(request, env);
+    },
+};

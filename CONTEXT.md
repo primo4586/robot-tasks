@@ -12,12 +12,14 @@ for keeping it honest are at the bottom.
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
 - Asset version: `v=28` on every served asset, matching `SW_VERSION = 28`
   in `sw.js`.
-- Tests: 51 passing (`node --test`); CI status unchanged on `main`.
+- Tests: 52 passing (`node --test`); CI status unchanged on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.
-  Notifications also need the Worker and Script Properties configured (see
-  README setup sections); none of that was deployed in this change.
+  An anonymous request to the current `/exec` URL redirects to Google sign-in;
+  the existing deployment needs **Execute as: Me** and **Who has access: Anyone**.
+  The Cloudflare Worker `raspy-firefly-3867` is deployed with sanitized push
+  diagnostics and a Cloudflare-compatible entrypoint (version `c2e79c0f`).
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
 
 ## Architecture
@@ -148,6 +150,15 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2026-12-28 - Fix Worker fetch injection.** Cloudflare passes its execution
+  context as the handler's third argument; exporting the testable handler
+  directly caused that context to be called as `fetch`. The exported entrypoint
+  now forwards only `request` and `env`. A regression test exercises the
+  Cloudflare-style context. Deployed as version `c2e79c0f`.
+- **2026-12-28 - Diagnose Apps Script CORS 401.** An anonymous GET to the
+  configured `/exec` URL redirects to Google sign-in, so the browser's CORS
+  error is caused by web-app access settings, not app-session auth. README
+  documents the required public deployment settings and redeploy step.
 - **2026-12-28 - Pinpoint notification TypeErrors.** Track whether a failure
   came from fetching push configuration, browser subscription/VAPID setup, or
   saving the subscription; report tailored guidance and test each branch.
@@ -160,7 +171,9 @@ the server subscription and always requests local unsubscribe.
   the backend regression test exercises the actual trigger argument.
 - **2026-12-28 - Diagnose Web Push 502 responses safely.** Worker logs now
   report whether a failed push was during encryption, VAPID signing, or the
-  push service response status, without logging secrets, endpoints, or payloads.
+  push service response status. Thrown fetch errors include a sanitized,
+  bounded message with subscription URLs redacted. Deployed to Cloudflare as
+  version `ba933190`.
 - **2026-12-28 - Test notification setup errors.** Centralize the client-side
   notification error mapping in the shared pure helpers, add coverage for
   configured/API/VAPID/browser failures, and include a safe error identifier

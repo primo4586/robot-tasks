@@ -34,9 +34,9 @@ second hierarchy or a one-off color for urgency. "Due soon" means ≤ 3 days
    reduced opacity, strikethrough. Done tasks never compete with active ones.
 5. **States tell the truth.** Loading says loading (spinner + Hebrew text,
    primary button disabled). Failure says failure (error + retry button).
-   Offline says offline (notice pill + cached board, manage controls disabled,
-   never an empty list). Empty says empty ("אין משימות"). Never show an empty
-   list as a stand-in for loading.
+   Empty says empty ("אין משימות"). Never show an empty list as a stand-in
+   for loading. Offline is not a separate visual state: the cached board and
+   every control look and work the same as online, with no warning banner.
 
 ## Palette (exact values — do not approximate)
 
@@ -143,17 +143,9 @@ dashboard column surface `#eef2fa`; reveal bar `#e9edf5` (open state fills
   `#e6e9ef` background, ink text. Hover lifts 1px and deepens the color.
   Disabled = 50% opacity, no pointer events.
 - **Empty / loading / error:** centered, muted `#9aa4b2`. Spinner: 34px ring,
-  orange top arc, 0.8s spin. Error state always includes a retry button.
-- **Offline notice:** `.offline-note` (manage page) and `.dash-error`
-  (dashboard) share one look: translucent white card, radius 10px, red
-  `#c62828` text, weight 500. Both pages use the same copy:
-  `אין חיבור ללוח המשותף. מוצג המידע השמור במכשיר, והוא יתעדכן אוטומטית כשהחיבור יחזור.`
-  It appears when the board can't be reached or the browser is offline and
-  hides on the next successful fetch. While offline the manage page is
-  read-only: add, manage, checkboxes, edit/delete, subtasks and drag are
-  disabled (`.manage-corner-btn:disabled` / `.task-actions button:disabled`
-  at 0.4 opacity; `.btn-primary:disabled` keeps its 0.5). Cached tasks stay
-  on screen; no new colors.
+  orange top arc, 0.8s spin. Error state always includes a retry button. The
+  dashboard error pill (`.dash-error`) shows only when no board has ever
+  loaded; once cached tasks are on screen a network drop adds no warning.
 
 ## Mobile (≤600px)
 

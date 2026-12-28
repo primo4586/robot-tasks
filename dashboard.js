@@ -1,4 +1,4 @@
-const DASH_POLL_MS = 10000;
+const DASH_POLL_MS = 100;
 const RawCache = createBoardCache(localStorage, 'frc4586-board-raw');
 
 // Task ids the viewer opened on the wall. Kept outside the render so the
@@ -212,21 +212,28 @@ function renderBoard(data) {
     });
 }
 
+let boardShown = false;
+
 async function loadBoard() {
     try {
         const data = await apiPost({ action: 'board' });
         RawCache.write(data);
         renderBoard(data);
         setUpdatedTime(new Date());
+        boardShown = true;
         document.getElementById('dash-error').hidden = true;
     } catch (e) {
-        document.getElementById('dash-error').hidden = false;
+        // With a cached board on screen, stay quiet; keep showing it.
+        if (!boardShown) document.getElementById('dash-error').hidden = false;
     }
 }
 
 // Paint the last known board instantly, then refresh from the network.
 const cachedBoard = RawCache.read();
-if (cachedBoard) renderBoard(cachedBoard);
+if (cachedBoard) {
+    renderBoard(cachedBoard);
+    boardShown = true;
+}
 
 loadBoard();
 
@@ -239,6 +246,3 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('online', loadBoard);
-window.addEventListener('offline', () => {
-    document.getElementById('dash-error').hidden = false;
-});

@@ -1,8 +1,8 @@
 const configured = API_URL !== 'PASTE_WEB_APP_URL_HERE';
-const POLL_MS = 10000;
+const POLL_MS = 100;
 
 const Local = createBoardCache(localStorage, 'frc4586-tasks');
-let offline = false;
+const PENDING_KEY = 'frc4586-pending-ops';
 
 const state = {
     subteams: [],
@@ -31,41 +31,33 @@ function cacheBoard() {
     Local.write({ subteams: state.subteams, tasks: state.tasks });
 }
 
-let pendingCommits = 0;
 let writeEpoch = 0;
-let lastSynced = null;
+let boardLoaded = false;
+let syncing = null;
+let syncAgain = false;
 
-function snapshotBoard() {
-    return JSON.stringify({ subteams: state.subteams, tasks: state.tasks });
+// Writes made offline (or while the server is unreachable) sit in this
+// localStorage queue and replay in order on the next successful sync.
+function readQueue() {
+    try {
+        const queue = JSON.parse(localStorage.getItem(PENDING_KEY));
+        if (Array.isArray(queue)) return queue;
+    } catch (e) {}
+    return [];
 }
 
-function restoreSyncedBoard() {
-    if (!lastSynced) return;
-    const data = JSON.parse(lastSynced);
-    applyBoard(data.subteams, data.tasks);
-    cacheBoard();
-    render();
-}
-
-function applyOfflineUI() {
-    document.getElementById('offline-note').hidden = !offline;
-    document.getElementById('manage-btn').disabled = offline;
-}
-
-function setOfflineState(value) {
-    if (offline === value) return;
-    offline = value;
-    applyOfflineUI();
-    render();
+function writeQueue(queue) {
+    if (queue.length === 0) localStorage.removeItem(PENDING_KEY);
+    else localStorage.setItem(PENDING_KEY, JSON.stringify(queue));
 }
 
 async function refreshFromRemote() {
-    if (pendingCommits > 0) return;
+    if (readQueue().length > 0) return;
     const epoch = writeEpoch;
     const data = await apiPost({ action: 'board' });
     // A write may have started while this fetch was in flight; the answer
     // is then older than local state, so do not repaint over it.
-    if (writeEpoch !== epoch) return;
+    if (writeEpoch !== epoch || readQueue().length > 0) return;
     const tasks = {};
     (data.tasks || []).forEach(row => {
         const task = normalizeRow(row);
@@ -79,34 +71,53 @@ async function refreshFromRemote() {
         .map(s => ({ id: String(s.id), name: String(s.name) }));
     applyBoard(subteams, tasks);
     cacheBoard();
-    lastSynced = snapshotBoard();
-    if (offline) {
-        offline = false;
-        applyOfflineUI();
-    }
+    boardLoaded = true;
     render();
 }
 
-async function commit(ops) {
-    if (!configured) return;
+async function flushPending() {
+    while (readQueue().length > 0) {
+        if (navigator.onLine === false) return;
+        const batch = readQueue().slice(0, 200);
+        await apiPost({ action: 'batch', ops: batch });
+        const queue = readQueue();
+        queue.splice(0, batch.length);
+        writeQueue(queue);
+    }
+}
+
+function syncNow() {
+    if (!configured) return Promise.resolve();
+    if (syncing) {
+        syncAgain = true;
+        return syncing;
+    }
+    syncing = (async () => {
+        try {
+            do {
+                syncAgain = false;
+                await flushPending();
+                if (readQueue().length === 0 && navigator.onLine !== false) {
+                    await refreshFromRemote();
+                }
+            } while (syncAgain);
+        } catch (e) {
+            // Offline or server hiccup: keep the local board and queued
+            // edits; the next poll, focus or online event retries.
+        } finally {
+            syncing = null;
+        }
+    })();
+    return syncing;
+}
+
+function commit(ops) {
+    if (!configured || !ops || ops.length === 0) return;
     writeEpoch++;
-    pendingCommits++;
-    let failed = false;
-    try {
-        await apiPost({ action: 'batch', ops });
-    } catch (e) {
-        failed = true;
-    }
-    pendingCommits--;
-    if (failed) {
-        restoreSyncedBoard();
-        setOfflineState(true);
-        alert('לא הצלחנו לשמור בלוח המשותף. מוצג הנתון מסנכרון האחרון.');
-        try { await refreshFromRemote(); } catch (e2) { setOfflineState(true); }
-    } else {
-        lastSynced = snapshotBoard();
-        setOfflineState(false);
-    }
+    const queue = readQueue();
+    queue.push(...ops);
+    writeQueue(queue);
+    syncNow();
 }
 
 function renderTabs() {
@@ -129,7 +140,7 @@ function render() {
     if (!state.activeSubteam) return;
     const subteam = state.subteams.find(s => s.id === state.activeSubteam);
     document.getElementById('current-subteam').textContent = 'משימות ' + subteam.name;
-    document.getElementById('add-task-btn').disabled = offline;
+    document.getElementById('add-task-btn').disabled = false;
 
     renderTabs();
 
@@ -192,7 +203,7 @@ function renderStartupError() {
 function taskItem(task, index) {
     const item = document.createElement('div');
     item.className = 'task-item' + (task.done ? ' completed' : '');
-    item.draggable = !offline;
+    item.draggable = true;
     item.dataset.index = index;
 
     const handle = document.createElement('span');
@@ -203,7 +214,6 @@ function taskItem(task, index) {
     checkbox.type = 'checkbox';
     checkbox.className = 'task-checkbox';
     checkbox.checked = task.done;
-    checkbox.disabled = offline;
     checkbox.addEventListener('change', () => toggleTask(index));
 
     const content = document.createElement('div');
@@ -228,13 +238,11 @@ function taskItem(task, index) {
     const editBtn = document.createElement('button');
     editBtn.textContent = '✏️';
     editBtn.title = 'עריכת משימה';
-    editBtn.disabled = offline;
     editBtn.addEventListener('click', () => openTaskModal(task));
 
     const deleteBtn = document.createElement('button');
     deleteBtn.textContent = '🗑️';
     deleteBtn.title = 'מחיקת משימה';
-    deleteBtn.disabled = offline;
     deleteBtn.addEventListener('click', () => deleteTask(index));
 
     actions.appendChild(editBtn);
@@ -279,7 +287,6 @@ function taskItem(task, index) {
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
                 cb.checked = sub.done;
-                cb.disabled = offline;
                 cb.addEventListener('change', () => toggleSubtask(task, i));
                 const txt = document.createElement('span');
                 txt.textContent = sub.text;
@@ -332,7 +339,6 @@ function taskItem(task, index) {
 }
 
 function addTask(title, deadline, description, subtasks) {
-    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     const task = {
         id: newId(), title, deadline: deadline || null, done: false, sort: tasks.length,
@@ -352,7 +358,6 @@ function addTask(title, deadline, description, subtasks) {
 }
 
 function toggleTask(index) {
-    if (offline) return;
     const task = tasksFor(state.activeSubteam)[index];
     task.done = !task.done;
     cacheBoard();
@@ -361,7 +366,6 @@ function toggleTask(index) {
 }
 
 function toggleSubtask(task, itemIndex) {
-    if (offline) return;
     const items = parseSubtasks(task.subtasks);
     if (!items[itemIndex]) return;
     items[itemIndex].done = !items[itemIndex].done;
@@ -372,7 +376,6 @@ function toggleSubtask(task, itemIndex) {
 }
 
 function deleteTask(index) {
-    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     if (!confirm('למחוק את המשימה?')) return;
     const [task] = tasks.splice(index, 1);
@@ -382,7 +385,6 @@ function deleteTask(index) {
 }
 
 function reorderTask(fromIndex, toIndex) {
-    if (offline) return;
     const tasks = tasksFor(state.activeSubteam);
     if (fromIndex === toIndex || toIndex < 0 || toIndex >= tasks.length) return;
     const [moved] = tasks.splice(fromIndex, 1);
@@ -409,7 +411,6 @@ function onDragOver(e) {
 
 function onDrop(e) {
     e.preventDefault();
-    if (offline) return;
     const targetIndex = Number(e.currentTarget.dataset.index);
     if (dragSourceIndex === null) return;
     reorderTask(dragSourceIndex, targetIndex);
@@ -424,7 +425,6 @@ function onDragEnd(e) {
 const subteamModal = document.getElementById('subteam-modal');
 
 function openSubteamModal() {
-    if (offline) return;
     renderSubteamRows();
     document.getElementById('new-subteam-name').value = '';
     subteamModal.classList.add('active');
@@ -446,12 +446,7 @@ function renderSubteamRows() {
         input.type = 'text';
         input.dir = 'auto';
         input.value = subteam.name;
-        input.disabled = offline;
         input.addEventListener('change', () => {
-            if (offline) {
-                input.value = subteam.name;
-                return;
-            }
             const name = input.value.trim();
             if (!name) {
                 input.value = subteam.name;
@@ -467,9 +462,7 @@ function renderSubteamRows() {
         remove.className = 'btn-secondary';
         remove.textContent = '🗑️';
         remove.title = 'Delete subteam';
-        remove.disabled = offline;
         remove.addEventListener('click', () => {
-            if (offline) return;
             if (state.subteams.length === 1) {
                 alert('צריך להשאיר לפחות תת-צוות אחד.');
                 return;
@@ -504,7 +497,6 @@ subteamModal.addEventListener('click', e => {
 });
 
 document.getElementById('add-subteam-btn').addEventListener('click', () => {
-    if (offline) return;
     const input = document.getElementById('new-subteam-name');
     const name = input.value.trim();
     if (!name) return;
@@ -627,7 +619,6 @@ modal.addEventListener('click', e => {
 
 form.addEventListener('submit', e => {
     e.preventDefault();
-    if (offline) return;
     const title = document.getElementById('task-title').value.trim();
     const deadline = document.getElementById('task-deadline').value;
     if (!title) return;
@@ -654,35 +645,22 @@ form.addEventListener('submit', e => {
 });
 
 async function init() {
-    offline = configured && navigator.onLine === false;
     // Paint the last known board instantly; the network result only
     // replaces it when it arrives. With no cache, show a spinner so the
     // screen never looks like a broken empty list while loading.
     const cached = Local.read();
     if (cached) {
         applyBoard(cached.subteams, cached.tasks);
-        lastSynced = snapshotBoard();
-        applyOfflineUI();
         render();
     } else if (configured) {
-        applyOfflineUI();
         renderLoading();
     } else {
-        applyOfflineUI();
         applyBoard(DEFAULT_SUBTEAMS, {});
         render();
     }
     if (!configured) return;
-    if (offline) {
-        if (!cached) renderStartupError();
-        return;
-    }
-    try {
-        await refreshFromRemote();
-    } catch (e) {
-        setOfflineState(true);
-        if (!cached) renderStartupError();
-    }
+    await syncNow();
+    if (!cached && !boardLoaded) renderStartupError();
 }
 
 if (!configured) {
@@ -690,21 +668,15 @@ if (!configured) {
 }
 
 setInterval(() => {
-    if (configured && !document.hidden && navigator.onLine) {
-        refreshFromRemote().catch(() => setOfflineState(true));
-    }
+    if (configured && !document.hidden) syncNow();
 }, POLL_MS);
 
 window.addEventListener('focus', () => {
-    if (configured && navigator.onLine) {
-        refreshFromRemote().catch(() => setOfflineState(true));
-    }
+    if (configured) syncNow();
 });
 
-window.addEventListener('offline', () => setOfflineState(true));
-
 window.addEventListener('online', () => {
-    if (configured) init();
+    if (configured) syncNow();
 });
 
 init();

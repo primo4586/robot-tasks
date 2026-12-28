@@ -70,10 +70,10 @@ test('app.js paints the cached board before the first remote fetch', () => {
     const app = read('app.js');
     const init = app.slice(app.indexOf('async function init'));
     const cacheAt = init.indexOf('Local.read()');
-    const fetchAt = init.indexOf('refreshFromRemote');
+    const syncAt = init.indexOf('syncNow');
     assert.ok(cacheAt !== -1, 'init should read the board cache');
-    assert.ok(fetchAt !== -1, 'init should refresh from remote');
-    assert.ok(cacheAt < fetchAt, 'init must paint from cache before awaiting the network');
+    assert.ok(syncAt !== -1, 'init should sync with remote');
+    assert.ok(cacheAt < syncAt, 'init must paint from cache before awaiting the network');
 });
 
 test('service worker shell is complete and matches the page asset version', () => {
@@ -94,13 +94,14 @@ test('service worker shell is complete and matches the page asset version', () =
     }
 });
 
-test('both pages refresh immediately when the connection returns', () => {
-    assert.match(read('app.js'), /addEventListener\('online'/);
+test('offline writes are queued and synced when the connection returns', () => {
+    const app = read('app.js');
+    assert.match(app, /function readQueue\(/);
+    assert.match(app, /function flushPending\(/);
+    assert.match(app, /function syncNow\(/);
+    assert.match(app, /addEventListener\('online'/);
     assert.match(read('dashboard.js'), /addEventListener\('online'/);
     assert.match(read('shared.js'), /serviceWorker\.register\('sw\.js'/);
-});
-
-test('both pages have an offline notice element', () => {
-    assert.match(read('index.html'), /id="offline-note"/);
-    assert.match(read('dashboard.html'), /id="dash-error"/);
+    assert.ok(!read('index.html').includes('offline-note'), 'no offline warning banner');
+    assert.ok(!app.includes('disabled = offline'), 'offline must not disable controls');
 });

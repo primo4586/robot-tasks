@@ -10,9 +10,9 @@ for keeping it honest are at the bottom.
 ## Current state (2026-12-28)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=15` on every served asset, matching `SW_VERSION = 15`
+- Asset version: `v=16` on every served asset, matching `SW_VERSION = 16`
   in `sw.js`.
-- Tests: 31 passing (`node --test`); CI green on `main`.
+- Tests: 30 passing (`node --test`); CI green on `main`.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live and shared.
 - Repo: `primo4586/robot-tasks`. Site: `https://primo4586.github.io/robot-tasks/`.
@@ -40,13 +40,19 @@ the cache. Both pages poll every 10 seconds. Writes go through a single
 `batch` POST (insert/update/delete ops), then re-render. First visit with no
 cache shows a spinner; a failed first fetch shows an error with retry.
 
-Offline: both pages listen to `offline`/`online`. While offline they keep
-showing the cached board and a notice; the manage page is read-only (controls
-disabled and handlers guarded). Polling pauses while `navigator.onLine` is
-false, and the `online` event refreshes immediately. If a write fails, the
-page rolls back to the last synced snapshot, shows the offline notice, and
-re-enables editing once a fetch succeeds. The service worker caches only
-same-origin GETs; cross-origin API/font requests are untouched.
+Offline: the app looks and behaves the same with or without a connection.
+The service worker serves the cached shell; the board comes from localStorage;
+all controls stay enabled and there is no offline warning. Every mutation
+updates local state/cache immediately and appends its ops to a persisted
+localStorage queue (`frc4586-pending-ops`). `syncNow()` (guarded against
+overlap) flushes the queue in order in batches of ≤200 via `batch`, then
+fetches the fresh board once the queue is empty. Polling, focus and the
+`online` event all call `syncNow()`; failures leave the queue intact and the
+local board untouched until the next retry. `refreshFromRemote` never applies
+a board while local ops are pending or a write happened mid-fetch (epoch
+guard). Dashboard hides its error pill once any board is on screen and
+refreshes immediately on `online`. The service worker caches only same-origin
+GETs; cross-origin API/font requests are untouched.
 
 ## Data model
 
@@ -66,17 +72,19 @@ same-origin GETs; cross-origin API/font requests are untouched.
 
 ## Decision log (newest first)
 
-- **2026-12-28 — Offline mode (read-only).** User asked for the app to keep
-  showing tasks with no connection and update when it returns. The board was
-  already cached in localStorage; added `sw.js` (network-first shell cache,
-  registered from `shared.js`) so the pages themselves open offline. Both
-  pages show one shared notice while offline and refresh immediately on the
-  `online` event. Manage page mutations are disabled offline and failed
-  writes roll back to the last synced snapshot rather than leaving unsaved
-  optimistic state; no queued offline edits (deliberate). Assets bumped to
-  `v=15`, matching `SW_VERSION = 15`. Verified in Chrome via CDP against
-  `mock-server.js`: offline drop, offline reload, reconnect sync on both
-  pages.
+- **2026-12-28 — Offline mode: same app, with a sync queue.** User asked for
+  the app to work identically offline: no warnings, tasks stay editable, and
+  changes sync when the connection returns. `sw.js` (network-first shell
+  cache, registered from `shared.js`) makes both pages open offline; the
+  board cache already existed. Every mutation updates local state/cache and
+  appends its ops to a persisted localStorage queue; `syncNow()` flushes the
+  queue in order then refreshes the board, triggered by writes, the 10s poll,
+  focus and `online`. Failed writes stay queued and retry silently instead of
+  rolling back or alerting. Dashboard keeps cached tasks and hides its error
+  when a board is on screen. No offline banner, no disabled controls. Assets
+  bumped to `v=16`, matching `SW_VERSION = 16`. Verified in Chrome via CDP
+  against `mock-server.js`: offline add/edit/delete/toggle/subteam, offline
+  reload, reconnect flush + remote change, dashboard offline reload.
 - **2026-12-27 — Merge with main + editor markup restored.** Merging
   `origin/main`'s faster-open changes resolved `index.html` from main,
   which dropped the description/subtasks editor fields; live verification
@@ -180,8 +188,10 @@ same-origin GETs; cross-origin API/font requests are untouched.
   plain text rather than failing.
 - **Cache paint can be briefly stale** after load; the network answer
   replaces it. Accepted trade for instant paint.
-- **Offline is read-only.** No edits are queued; controls are disabled
-  offline and a failed write reverts to the last synced snapshot.
+- **Offline queue is per browser.** Edits made offline live in that device's
+  localStorage until they sync; there is no cross-device merge, so last save
+  wins just like online. The dashboard's cached board only reflects local
+  manage-page edits after they flush.
 - **First-ever visit needs a connection.** The service worker can only serve
   the shell after one online visit; with no cached board either, offline
   startup shows the error/retry state. Google Fonts also fall back to system

@@ -1197,6 +1197,7 @@ notificationsButton.addEventListener('click', togglePushNotifications);
 const modal = document.getElementById('task-modal');
 const form = document.getElementById('task-form');
 const descEditor = document.getElementById('task-description');
+const labelPickerModal = document.getElementById('label-picker-modal');
 
 let editingTaskId = null;
 let modalSubtasks = [];
@@ -1205,17 +1206,10 @@ let modalTags = [];
 const newLabelForm = document.getElementById('new-label-form');
 const newLabelName = document.getElementById('new-label-name');
 const newLabelColor = document.getElementById('new-label-color');
-const labelPicker = document.getElementById('label-picker-panel');
 const labelPickerButton = document.getElementById('label-picker-btn');
 
 function labelCatalog() {
     return mergeLabelCatalog(state.labels, Object.values(state.tasks).flat());
-}
-
-function setLabelPickerOpen(open) {
-    labelPicker.hidden = !open;
-    labelPickerButton.setAttribute('aria-expanded', String(open));
-    labelPickerButton.textContent = open ? 'סגירת אפשרויות תגיות' : '＋ הוספת תגית';
 }
 
 function fillAssigneeSelect(select, current) {
@@ -1254,8 +1248,9 @@ function openTaskModal(task) {
         const known = catalog.find(label => label.name === tag.name);
         return { name: tag.name, color: known ? known.color : tag.color };
     });
-    setLabelPickerOpen(false);
+    labelPickerModal.classList.remove('active');
     newLabelForm.hidden = true;
+    newLabelName.value = '';
     renderLabelList();
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
     renderModalSubtasks();
@@ -1266,13 +1261,13 @@ function openTaskModal(task) {
 document.getElementById('add-task-btn').addEventListener('click', () => openTaskModal(null));
 
 function closeModal() {
+    closeLabelPicker(false);
     modal.classList.remove('active');
     editingTaskId = null;
     form.reset();
     descEditor.innerHTML = '';
     modalSubtasks = [];
     modalTags = [];
-    setLabelPickerOpen(false);
     newLabelForm.hidden = true;
     newLabelName.value = '';
 }
@@ -1356,6 +1351,22 @@ document.getElementById('add-subtask-btn').addEventListener('click', () => {
     const inputs = document.querySelectorAll('#subtask-rows input[type="text"]');
     inputs[inputs.length - 1].focus();
 });
+
+function openLabelPicker() {
+    newLabelForm.hidden = true;
+    newLabelName.value = '';
+    renderLabelList();
+    labelPickerModal.classList.add('active');
+    document.getElementById('label-picker-title').focus();
+}
+
+function closeLabelPicker(restoreFocus = true) {
+    labelPickerModal.classList.remove('active');
+    newLabelForm.hidden = true;
+    newLabelName.value = '';
+    renderSelectedLabels();
+    if (restoreFocus && modal.classList.contains('active')) labelPickerButton.focus();
+}
 
 function renderLabelList() {
     const list = document.getElementById('label-list');
@@ -1449,7 +1460,7 @@ TAG_COLORS.forEach(color => {
 setNewLabelColor(DEFAULT_TAG_COLOR);
 newLabelColor.addEventListener('change', () => setNewLabelColor(newLabelColor.value));
 
-labelPickerButton.addEventListener('click', () => setLabelPickerOpen(labelPicker.hidden));
+labelPickerButton.addEventListener('click', openLabelPicker);
 document.getElementById('new-label-btn').addEventListener('click', () => setNewLabelFormOpen(true));
 document.getElementById('new-label-save').addEventListener('click', saveNewLabel);
 document.getElementById('new-label-cancel').addEventListener('click', () => setNewLabelFormOpen(false));
@@ -1465,6 +1476,18 @@ modal.querySelector('.close-btn').addEventListener('click', closeModal);
 modal.querySelector('.cancel-btn').addEventListener('click', closeModal);
 modal.addEventListener('click', e => {
     if (e.target === modal) closeModal();
+});
+
+document.getElementById('label-picker-close').addEventListener('click', () => closeLabelPicker());
+document.getElementById('label-picker-done').addEventListener('click', () => closeLabelPicker());
+labelPickerModal.addEventListener('click', e => {
+    if (e.target === labelPickerModal) closeLabelPicker();
+});
+labelPickerModal.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        closeLabelPicker();
+    }
 });
 
 form.addEventListener('keydown', e => {

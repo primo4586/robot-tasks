@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap"></noscript>
-    <link rel="stylesheet" href="styles.css?v=41">
+    <link rel="stylesheet" href="styles.css?v=42">
 </head>
 <body>
     <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים וחברי צוות" hidden>⚙️ ניהול</button>
@@ -77,20 +77,7 @@
                         <div class="form-group task-prop task-prop-wide">
                             <label>🏷️ תגיות</label>
                             <div id="selected-labels" class="task-tags label-selected-summary"></div>
-                            <button type="button" class="label-new-btn" id="label-picker-btn" aria-expanded="false" aria-controls="label-picker-panel">＋ הוספת תגית</button>
-                            <div id="label-picker-panel" class="label-picker-panel" hidden>
-                                <div id="label-list" class="label-list"></div>
-                                <button type="button" class="label-new-btn" id="new-label-btn">＋ יצירת תגית חדשה</button>
-                                <div id="new-label-form" class="new-label-form" hidden>
-                                    <input type="text" id="new-label-name" dir="auto" placeholder="שם התגית" maxlength="60">
-                                    <span class="tag-color-field">
-                                        <span class="tag-color-label">צבע:</span>
-                                        <select id="new-label-color" class="tag-color-select tag-color-gray" aria-label="צבע התגית"></select>
-                                    </span>
-                                    <button type="button" class="btn-primary btn-small" id="new-label-save">יצירה</button>
-                                    <button type="button" class="btn-secondary btn-small" id="new-label-cancel">ביטול</button>
-                                </div>
-                            </div>
+                            <button type="button" class="label-new-btn" id="label-picker-btn" aria-haspopup="dialog" aria-controls="label-picker-modal">＋ הוספת תגית</button>
                         </div>
                     </div>
                     <div class="form-group task-section">
@@ -121,6 +108,30 @@
                     <button type="submit" class="btn-primary" id="task-submit">הוספה</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Label Picker Modal -->
+    <div id="label-picker-modal" class="modal label-picker-modal" role="dialog" aria-modal="true" aria-labelledby="label-picker-title">
+        <div class="modal-content label-picker-content">
+            <div class="modal-header">
+                <h3 id="label-picker-title" tabindex="-1">בחירת תגיות</h3>
+                <button class="close-btn" id="label-picker-close" aria-label="סגירה">&times;</button>
+            </div>
+            <div id="label-list" class="label-list"></div>
+            <button type="button" class="label-new-btn" id="new-label-btn">＋ יצירת תגית חדשה</button>
+            <div id="new-label-form" class="new-label-form" hidden>
+                <input type="text" id="new-label-name" dir="auto" placeholder="שם התגית" maxlength="60">
+                <span class="tag-color-field">
+                    <span class="tag-color-label">צבע:</span>
+                    <select id="new-label-color" class="tag-color-select tag-color-gray" aria-label="צבע התגית"></select>
+                </span>
+                <button type="button" class="btn-primary btn-small" id="new-label-save">יצירה</button>
+                <button type="button" class="btn-secondary btn-small" id="new-label-cancel">ביטול</button>
+            </div>
+            <div class="form-actions label-picker-actions">
+                <button type="button" class="btn-primary" id="label-picker-done">סיום</button>
+            </div>
         </div>
     </div>
 
@@ -177,7 +188,7 @@
         </div>
     </div>
 
-    <script src="shared.js?v=41"></script>
-    <script src="app.js?v=41"></script>
+    <script src="shared.js?v=42"></script>
+    <script src="app.js?v=42"></script>
 </body>
 </html>

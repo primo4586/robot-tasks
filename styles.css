@@ -37,9 +37,9 @@ input[type="date"] {
     text-align: right;
 }
 
-/* Black borders keep the task creator menu's buttons visible. Scoped to
-   the task modal; other buttons keep their existing surfaces. */
-#task-modal button {
+/* Black borders keep buttons in the task creator modals visible. */
+#task-modal button,
+#label-picker-modal button {
     border: 1px solid #000;
 }
 
@@ -955,8 +955,7 @@ header h1 {
     margin: 0 0 6px;
 }
 
-.label-selected-summary:empty,
-.label-picker-panel[hidden] {
+.label-selected-summary:empty {
     display: none;
 }
 
@@ -1013,6 +1012,20 @@ header h1 {
 
 .label-new-btn:hover {
     background: #d8dce4;
+}
+
+.label-picker-modal {
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.label-picker-content {
+    max-width: 480px;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+}
+
+.label-picker-actions {
+    margin-top: 16px;
 }
 
 .new-label-form {
@@ -1377,6 +1390,11 @@ header h1 {
 
     .modal-content.task-modal-content {
         padding: 0;
+        max-height: 94vh;
+        max-height: 94dvh;
+    }
+
+    .modal-content.label-picker-content {
         max-height: 94vh;
         max-height: 94dvh;
     }

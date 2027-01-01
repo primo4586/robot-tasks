@@ -98,10 +98,11 @@ the server subscription and always requests local unsubscribe.
   (`id`, `name`, `color`, `sort`) returned by `board`; `normalizeLabels`
   parses it and `mergeLabelCatalog` folds in any tags found only on old tasks
   so existing data stays visible. The task modal shows selected labels as
-  colored pills; `＋ הוספת תגית` opens the catalog checkbox list and the
-  `＋ יצירת תגית חדשה` name + color form. Creating a label inserts it into the
-  `labels` tab (public, offline-queued) and checks it for the current task.
-  Task saves still write `tags` / `tag_colors` for compatibility.
+  colored pills; `＋ הוספת תגית` opens a separate label-picker dialog with the
+  catalog checkbox list and `＋ יצירת תגית חדשה` name + color form. Creating a
+  label inserts it into the `labels` tab (public, offline-queued) and checks it
+  for the current task. Task saves still write `tags` / `tag_colors` for
+  compatibility.
 - Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
   `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
   `password_hash`; legacy rows missing auth columns read as non-admin without
@@ -158,10 +159,14 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Use a separate label-picker dialog.** The task modal's
+  `＋ הוספת תגית` button now opens a second dialog for choosing existing labels
+  or creating a new one; selected labels remain visible on the task form.
+  Assets bumped to `v=42`.
 - **2027-01-01 - Collapse label options until requested.** The task modal now
-  shows selected labels as colored pills; `＋ הוספת תגית` reveals the shared
-  checkbox catalog and create-label option. Existing selection and creation
-  behavior is unchanged. Assets bumped to `v=41`.
+  showed selected labels as colored pills and revealed choices inline from
+  `＋ הוספת תגית`; superseded by the separate dialog below. Assets bumped to
+  `v=41`.
 - **2027-01-01 - Shared label catalog in the task modal.** User wanted the
   free-form tag rows replaced with preexisting labels plus a "create new label"
   option. Added a `labels` Sheet tab (`id`, `name`, `color`, `sort`) returned

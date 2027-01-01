@@ -202,6 +202,18 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
 - **Modal:** white card, radius 12px, dimmed backdrop. On ≤600px it becomes
   a bottom sheet (full width, rounded top corners). Add and edit share one
   modal; only the title and submit label change.
+- **Task modal (add/edit):** larger card sheet (max 640px) with a compact
+  top bar: the modal name in an `#e9edf5` navy chip and a close button.
+  The title is a large borderless input (1.45rem desktop / 1.3rem phone,
+  weight 600) with a bottom hairline that turns orange on focus. Properties
+  sit in a two-column grid: date and assignee side by side, with tags and
+  the admin-only checkbox spanning both columns. Description and subtasks
+  are their own sections separated by a hairline; description toolbar and
+  box stay as before. Cancel and submit sit in a white sticky footer below
+  the scrolling body. On ≤600px the sheet is near-full-height, properties
+  stack to one column, and each subtask row puts the assignee select on a
+  second line under the text input. Enter moves to the next input or
+  description without submitting.
 - **Buttons:** primary = orange background, white text; secondary =
   `#e6e9ef` background, ink text. Hover lifts 1px and deepens the color.
   Disabled = 50% opacity, no pointer events.

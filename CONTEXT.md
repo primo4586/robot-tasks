@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=31` on every served asset, matching `SW_VERSION = 31`
+- Asset version: `v=32` on every served asset, matching `SW_VERSION = 32`
   in `sw.js`.
 - Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -150,6 +150,13 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Trello-like task modal.** User wanted the add/edit mission
+  menu to feel like Trello, especially on phones. The task modal is now a
+  larger sheet with a compact header chip, a large title input, a compact
+  two-column properties grid, headed description/subtask sections, and a
+  sticky action footer; on phones it is a near-full-height bottom sheet with
+  stacked props and two-line subtask rows. All IDs, form logic, and Enter
+  navigation stay the same. `DESIGN.md` updated; assets bumped to `v=32`.
 - **2027-01-01 - Enter advances in task form.** Pressing Enter in a task-form
   input (title, date, tags, subtasks) now focuses the next visible input or
   the description editor, skipping selects, and never submits the form;

@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap"></noscript>
-    <link rel="stylesheet" href="styles.css?v=31">
+    <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
     <button id="manage-btn" class="manage-corner-btn" title="ניהול תת-צוותים וחברי צוות" hidden>⚙️ ניהול</button>
@@ -47,61 +47,65 @@
 
     <!-- Add Task Modal -->
     <div id="task-modal" class="modal">
-        <div class="modal-content">
+        <div class="modal-content task-modal-content">
             <div class="modal-header">
                 <h3 id="task-modal-title">משימה חדשה</h3>
                 <button class="close-btn">&times;</button>
             </div>
             <form id="task-form">
-                <div class="form-group">
-                    <label for="task-title">כותרת המשימה</label>
-                    <input type="text" id="task-title" dir="auto" required placeholder="לדוגמה: לבנות שלדה">
-                </div>
-                <div class="form-group">
-                    <label for="task-deadline">תאריך יעד</label>
-                    <input type="date" id="task-deadline">
-                </div>
-                <div class="form-group" id="task-admin-only-group" hidden>
-                    <label class="admin-only-toggle">
-                        <input type="checkbox" id="task-admin-only">
-                        <span>משימה למנהלים בלבד</span>
-                    </label>
-                    <small class="admin-only-help">רק חשבונות מנהל/ת יכולים לראות אותה.</small>
-                </div>
-                <div class="form-group">
-                    <label for="task-assignee">אחראי/ת</label>
-                    <select id="task-assignee" dir="auto"></select>
-                </div>
-                <div class="form-group">
-                    <label>תגיות</label>
-                    <div id="tag-rows" class="tag-rows"></div>
-                    <div class="subtask-controls">
-                        <button type="button" class="btn-secondary" id="add-tag-btn">+ הוספת תגית</button>
+                <div class="task-form-body">
+                    <div class="form-group task-title-group">
+                        <label for="task-title" class="visually-hidden">כותרת המשימה</label>
+                        <input type="text" id="task-title" dir="auto" required placeholder="לדוגמה: לבנות שלדה">
+                    </div>
+                    <div class="task-props">
+                        <div class="form-group task-prop">
+                            <label for="task-deadline">📅 תאריך יעד</label>
+                            <input type="date" id="task-deadline">
+                        </div>
+                        <div class="form-group task-prop">
+                            <label for="task-assignee">👤 אחראי/ת</label>
+                            <select id="task-assignee" dir="auto"></select>
+                        </div>
+                        <div class="form-group task-prop task-prop-wide" id="task-admin-only-group" hidden>
+                            <label class="admin-only-toggle">
+                                <input type="checkbox" id="task-admin-only">
+                                <span>משימה למנהלים בלבד</span>
+                            </label>
+                            <small class="admin-only-help">רק חשבונות מנהל/ת יכולים לראות אותה.</small>
+                        </div>
+                        <div class="form-group task-prop task-prop-wide">
+                            <label>🏷️ תגיות</label>
+                            <div id="tag-rows" class="tag-rows"></div>
+                            <div class="subtask-controls">
+                                <button type="button" class="btn-secondary" id="add-tag-btn">+ הוספת תגית</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group task-section">
+                        <label>📝 תיאור</label>
+                        <div class="md-toolbar">
+                            <button type="button" class="md-tool" id="desc-bold" title="מודגש" aria-label="מודגש"><b>B</b></button>
+                            <button type="button" class="md-tool" id="desc-list" title="רשימת תבליטים" aria-label="רשימת תבליטים">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                    <circle cx="2" cy="3" r="1.6"/><rect x="6" y="2" width="10" height="2" rx="1"/>
+                                    <circle cx="2" cy="8" r="1.6"/><rect x="6" cy="7" width="10" height="2" rx="1"/>
+                                    <circle cx="2" cy="13" r="1.6"/><rect x="6" cy="12" width="10" height="2" rx="1"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <div id="task-description" class="md-editor" contenteditable="true" dir="auto"></div>
+                    </div>
+                    <div class="form-group task-section">
+                        <label>☑️ תתי משימות</label>
+                        <div id="subtask-rows" class="subtask-rows"></div>
+                        <div class="subtask-controls">
+                            <button type="button" class="btn-secondary" id="add-subtask-btn">+ הוספת תת-משימה</button>
+                            <span id="subtask-count" class="subtask-count" hidden></span>
+                        </div>
                     </div>
                 </div>
-                <div class="form-group">
-                    <label>תיאור</label>
-                    <div class="md-toolbar">
-                        <button type="button" class="md-tool" id="desc-bold" title="מודגש" aria-label="מודגש"><b>B</b></button>
-                        <button type="button" class="md-tool" id="desc-list" title="רשימת תבליטים" aria-label="רשימת תבליטים">
-                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                <circle cx="2" cy="3" r="1.6"/><rect x="6" y="2" width="10" height="2" rx="1"/>
-                                <circle cx="2" cy="8" r="1.6"/><rect x="6" y="7" width="10" height="2" rx="1"/>
-                                <circle cx="2" cy="13" r="1.6"/><rect x="6" y="12" width="10" height="2" rx="1"/>
-                            </svg>
-                        </button>
-                    </div>
-                    <div id="task-description" class="md-editor" contenteditable="true" dir="auto"></div>
-                </div>
-                <div class="form-group">
-                    <label>תתי משימות</label>
-                    <div id="subtask-rows" class="subtask-rows"></div>
-                    <div class="subtask-controls">
-                        <button type="button" class="btn-secondary" id="add-subtask-btn">+ הוספת תת-משימה</button>
-                        <span id="subtask-count" class="subtask-count" hidden></span>
-                    </div>
-                </div>
-                <div class="form-actions">
+                <div class="form-actions task-form-actions">
                     <button type="button" class="btn-secondary cancel-btn">ביטול</button>
                     <button type="submit" class="btn-primary" id="task-submit">הוספה</button>
                 </div>
@@ -162,7 +166,7 @@
         </div>
     </div>
 
-    <script src="shared.js?v=31"></script>
-    <script src="app.js?v=31"></script>
+    <script src="shared.js?v=32"></script>
+    <script src="app.js?v=32"></script>
 </body>
 </html>

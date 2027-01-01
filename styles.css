@@ -964,9 +964,9 @@ header h1 {
     width: 46px;
     height: 36px;
     padding: 0;
-    border: 3px solid var(--tag-fg, var(--navy));
+    border: 2px solid var(--tag-fg, var(--navy));
     border-radius: 8px;
-    background: #fff;
+    background: var(--tag-fg, var(--navy));
     color: transparent;
     cursor: pointer;
 }

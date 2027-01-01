@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=35` on every served asset, matching `SW_VERSION = 35`
+- Asset version: `v=36` on every served asset, matching `SW_VERSION = 36`
   in `sw.js`.
 - Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -151,9 +151,9 @@ the server subscription and always requests local unsubscribe.
 ## Decision log (newest first)
 
 - **2027-01-01 - Color swatch tag selector.** Tag rows now show a small
-  `צבע:` label above a rounded white swatch select whose border carries the
-  selected tag color (no visible text). The native dropdown keeps the Hebrew
-  color names for choosing. Assets bumped to `v=35`.
+  `צבע:` label above a rounded swatch select filled with the selected tag
+  color (no visible text). The native dropdown keeps the Hebrew color names
+  for choosing. Assets bumped to `v=36`.
 - **2027-01-01 - RTL empty inputs.** Empty fields with `dir="auto"` resolved to
   LTR in Chrome, so Hebrew placeholders aligned left. CSS now forces RTL on
   `:placeholder-shown` inputs and an empty description editor, and right-aligns

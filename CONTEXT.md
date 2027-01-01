@@ -10,9 +10,9 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=40` on every served asset, matching `SW_VERSION = 40`
+- Asset version: `v=43` on every served asset, matching `SW_VERSION = 43`
   in `sw.js`.
-- Tests: 55 passing locally (`node --test`); CI runs on pushes and pull requests.
+- Tests: 58 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.
@@ -98,11 +98,13 @@ the server subscription and always requests local unsubscribe.
   (`id`, `name`, `color`, `sort`) returned by `board`; `normalizeLabels`
   parses it and `mergeLabelCatalog` folds in any tags found only on old tasks
   so existing data stays visible. The task modal shows selected labels as
-  colored pills; `＋ הוספת תגית` opens a separate label-picker dialog with the
-  catalog checkbox list and `＋ יצירת תגית חדשה` name + color form. Creating a
-  label inserts it into the `labels` tab (public, offline-queued) and checks it
-  for the current task. Task saves still write `tags` / `tag_colors` for
-  compatibility.
+  colored pills; `ניהול תגיות` opens a separate dialog with the catalog
+  checkbox list and `＋ יצירת תגית חדשה` name + color form. Label insertion is
+  public and offline-queued. Saved labels can be edited by settings managers;
+  the backend updates matching tags and colors on every task, including
+  private tasks, in the same locked write. Label updates require an admin
+  session once an active admin exists. Task saves still write `tags` /
+  `tag_colors` for compatibility.
 - Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
   `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
   `password_hash`; legacy rows missing auth columns read as non-admin without
@@ -159,6 +161,11 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Manage and edit shared labels.** Renamed the task-modal
+  control to `ניהול תגיות`; saved catalog labels now have an edit flow for
+  name and color. The backend requires settings access and migrates matching
+  tags/colors on all task rows in the same write, including private tasks.
+  Legacy-only task tags remain selectable. Assets bumped to `v=43`.
 - **2027-01-01 - Use a separate label-picker dialog.** The task modal's
   `＋ הוספת תגית` button now opens a second dialog for choosing existing labels
   or creating a new one; selected labels remain visible on the task form.

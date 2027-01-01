@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, notificationErrorMessage, normalizeRow, normalizeLabels, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, mergeLabelCatalog, TAG_COLORS };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, notificationErrorMessage, normalizeRow, normalizeLabels, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, renameTagEntries, mergeLabelCatalog, TAG_COLORS };',
         sandbox
     );
     return sandbox.__api;
@@ -248,6 +248,19 @@ test('tags are trimmed, deduped, and keep their chosen color', () => {
     assert.strictEqual(out.tag_colors, '{"a":"red","c d":"pink"}');
     assert.strictEqual(api.serializeTagEntries([]).tag_colors, '');
     assert.strictEqual(api.parseTags(null).length, 0);
+});
+
+test('renaming a label updates its color and deduplicates task tags', () => {
+    const api = loadShared();
+    const renamed = api.renameTagEntries([
+        { name: 'חדש', color: 'purple' },
+        { name: 'ישן', color: 'red' },
+        { name: 'קיים', color: 'green' },
+    ], 'ישן', 'חדש', 'blue');
+    assert.strictEqual(JSON.stringify(renamed), JSON.stringify([
+        { name: 'חדש', color: 'blue' },
+        { name: 'קיים', color: 'green' },
+    ]));
 });
 
 test('labels normalize from the sheet and merge legacy task tags', () => {

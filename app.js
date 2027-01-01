@@ -141,7 +141,8 @@ async function refreshFromRemote() {
 }
 
 function isSettingsOp(op) {
-    return !!op && (op.sheet === 'people' || op.sheet === 'subteams');
+    return !!op && (op.sheet === 'people' || op.sheet === 'subteams' ||
+        (op.sheet === 'labels' && op.op !== 'insert'));
 }
 
 function isAdminOnlyTaskOp(op) {
@@ -1206,7 +1207,10 @@ let modalTags = [];
 const newLabelForm = document.getElementById('new-label-form');
 const newLabelName = document.getElementById('new-label-name');
 const newLabelColor = document.getElementById('new-label-color');
+const newLabelSave = document.getElementById('new-label-save');
+const labelFormError = document.getElementById('label-form-error');
 const labelPickerButton = document.getElementById('label-picker-btn');
+let editingLabelId = null;
 
 function labelCatalog() {
     return mergeLabelCatalog(state.labels, Object.values(state.tasks).flat());
@@ -1249,8 +1253,7 @@ function openTaskModal(task) {
         return { name: tag.name, color: known ? known.color : tag.color };
     });
     labelPickerModal.classList.remove('active');
-    newLabelForm.hidden = true;
-    newLabelName.value = '';
+    setNewLabelFormOpen(false);
     renderLabelList();
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
     renderModalSubtasks();
@@ -1268,8 +1271,7 @@ function closeModal() {
     descEditor.innerHTML = '';
     modalSubtasks = [];
     modalTags = [];
-    newLabelForm.hidden = true;
-    newLabelName.value = '';
+    setNewLabelFormOpen(false);
 }
 
 // WYSIWYG toolbar: exactly two commands. mousedown is kept from moving focus
@@ -1353,8 +1355,7 @@ document.getElementById('add-subtask-btn').addEventListener('click', () => {
 });
 
 function openLabelPicker() {
-    newLabelForm.hidden = true;
-    newLabelName.value = '';
+    setNewLabelFormOpen(false);
     renderLabelList();
     labelPickerModal.classList.add('active');
     document.getElementById('label-picker-title').focus();
@@ -1362,8 +1363,7 @@ function openLabelPicker() {
 
 function closeLabelPicker(restoreFocus = true) {
     labelPickerModal.classList.remove('active');
-    newLabelForm.hidden = true;
-    newLabelName.value = '';
+    setNewLabelFormOpen(false);
     renderSelectedLabels();
     if (restoreFocus && modal.classList.contains('active')) labelPickerButton.focus();
 }
@@ -1373,8 +1373,11 @@ function renderLabelList() {
     list.innerHTML = '';
     renderSelectedLabels();
     labelCatalog().forEach(label => {
-        const row = document.createElement('label');
-        row.className = 'label-option';
+        const row = document.createElement('div');
+        row.className = 'label-picker-row';
+
+        const option = document.createElement('label');
+        option.className = 'label-option';
 
         const cb = document.createElement('input');
         cb.type = 'checkbox';
@@ -1394,8 +1397,19 @@ function renderLabelList() {
         pill.className = 'tag tag-color-' + label.color;
         pill.textContent = label.name;
 
-        row.appendChild(cb);
-        row.appendChild(pill);
+        option.appendChild(cb);
+        option.appendChild(pill);
+        row.appendChild(option);
+        const savedLabel = state.labels.find(item => item.name === label.name);
+        if (savedLabel && canManageSettings()) {
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'btn-secondary btn-small label-edit-btn';
+            edit.textContent = 'עריכה';
+            edit.setAttribute('aria-label', 'עריכת תגית ' + label.name);
+            edit.addEventListener('click', () => setEditLabelFormOpen(savedLabel));
+            row.appendChild(edit);
+        }
         list.appendChild(row);
     });
 }
@@ -1418,12 +1432,40 @@ function setNewLabelColor(color) {
 }
 
 function setNewLabelFormOpen(open) {
+    editingLabelId = null;
     newLabelForm.hidden = !open;
+    newLabelSave.textContent = 'יצירה';
+    labelFormError.hidden = true;
+    labelFormError.textContent = '';
     if (open) {
         newLabelName.value = '';
         setNewLabelColor(DEFAULT_TAG_COLOR);
         newLabelName.focus();
+    } else {
+        newLabelName.value = '';
     }
+}
+
+function setEditLabelFormOpen(label) {
+    editingLabelId = label.id;
+    newLabelForm.hidden = false;
+    newLabelName.value = label.name;
+    setNewLabelColor(label.color);
+    newLabelSave.textContent = 'שמירה';
+    labelFormError.hidden = true;
+    labelFormError.textContent = '';
+    newLabelName.focus();
+}
+
+function renameLabelInBoard(oldName, newName, color) {
+    Object.values(state.tasks).flat().forEach(task => {
+        const entries = parseTagEntries(task.tags, task.tag_colors);
+        if (!entries.some(entry => entry.name === oldName)) return;
+        const saved = serializeTagEntries(renameTagEntries(entries, oldName, newName, color));
+        task.tags = saved.tags;
+        task.tag_colors = saved.tag_colors;
+    });
+    modalTags = renameTagEntries(modalTags, oldName, newName, color);
 }
 
 function saveNewLabel() {
@@ -1433,21 +1475,47 @@ function saveNewLabel() {
         return;
     }
     const color = TAG_COLORS.includes(newLabelColor.value) ? newLabelColor.value : DEFAULT_TAG_COLOR;
-    const existing = labelCatalog().find(label => label.name === name);
-    if (existing) {
-        if (!modalTags.some(tag => tag.name === existing.name)) {
-            modalTags.push({ name: existing.name, color: existing.color });
+    if (editingLabelId) {
+        const label = state.labels.find(item => item.id === editingLabelId);
+        if (!label) {
+            labelFormError.textContent = 'לא ניתן למצוא את התגית. סגרו ופתחו מחדש את החלון.';
+            labelFormError.hidden = false;
+            return;
         }
-    } else {
-        const sort = state.labels.reduce((max, label) => Math.max(max, Number(label.sort) || 0), -1) + 1;
-        const label = { id: newId(), name, color, sort };
-        state.labels.push(label);
-        modalTags.push({ name, color });
+        if (!canManageSettings()) {
+            labelFormError.textContent = 'נדרשת הרשאת מנהל/ת לעריכת תגיות.';
+            labelFormError.hidden = false;
+            return;
+        }
+        if (labelCatalog().some(item => item.name === name && item.name !== label.name)) {
+            labelFormError.textContent = 'כבר קיימת תגית בשם הזה.';
+            labelFormError.hidden = false;
+            newLabelName.focus();
+            return;
+        }
+        const oldName = label.name;
+        label.name = name;
+        label.color = color;
+        renameLabelInBoard(oldName, name, color);
         cacheBoard();
-        commit([{ op: 'insert', sheet: 'labels', row: { id: label.id, name: label.name, color: label.color, sort: label.sort } }]);
+        render();
+        commit([{ op: 'update', sheet: 'labels', id: label.id, fields: { name, color } }]);
+    } else {
+        const existing = labelCatalog().find(label => label.name === name);
+        if (existing) {
+            if (!modalTags.some(tag => tag.name === existing.name)) {
+                modalTags.push({ name: existing.name, color: existing.color });
+            }
+        } else {
+            const sort = state.labels.reduce((max, label) => Math.max(max, Number(label.sort) || 0), -1) + 1;
+            const label = { id: newId(), name, color, sort };
+            state.labels.push(label);
+            modalTags.push({ name, color });
+            cacheBoard();
+            commit([{ op: 'insert', sheet: 'labels', row: { id: label.id, name: label.name, color: label.color, sort: label.sort } }]);
+        }
     }
-    newLabelForm.hidden = true;
-    newLabelName.value = '';
+    setNewLabelFormOpen(false);
     renderLabelList();
 }
 

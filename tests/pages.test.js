@@ -17,6 +17,12 @@ test('index.html is Hebrew RTL and loads shared.js before app.js', () => {
     assert.match(html, /styles\.css\?v=/);
 });
 
+test('label management button opens the separate catalog dialog', () => {
+    const html = read('index.html');
+    assert.match(html, /id="label-picker-btn"[^>]*aria-haspopup="dialog"[^>]*>ניהול תגיות<\/button>/);
+    assert.match(html, /id="label-picker-modal" class="modal label-picker-modal"/);
+});
+
 test('dashboard.html is Hebrew RTL and loads shared.js before dashboard.js', () => {
     const html = read('dashboard.html');
     assert.match(html, /<html lang="he" dir="rtl">/);

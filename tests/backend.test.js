@@ -257,6 +257,79 @@ test('labels are public, migrate on first write, and board returns them', () => 
     assert.strictEqual(board.labels[0].color, 'red');
 });
 
+test('label edits require admin access and migrate names and colors on every task', () => {
+    const list = [];
+    const api = loadBackend(list);
+    api.setup();
+    post(api, {
+        action: 'batch',
+        ops: [
+            { op: 'insert', sheet: 'labels', row: { id: 'old', name: 'ישן', color: 'red', sort: 0 } },
+            { op: 'insert', sheet: 'labels', row: { id: 'existing', name: 'קיים', color: 'green', sort: 1 } },
+            { op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת', sort: 0 } },
+            { op: 'insert', sheet: 'people', row: { id: 'member', name: 'חבר', sort: 1 } },
+        ],
+    });
+    post(api, { action: 'update_user', id: 'admin', password: 'secret' });
+    post(api, { action: 'update_user', id: 'admin', is_admin: true });
+    const adminToken = post(api, { action: 'login', id: 'admin', password: 'secret' }).token;
+    const memberToken = post(api, { action: 'login', id: 'member' }).token;
+    post(api, {
+        action: 'batch', token: adminToken,
+        ops: [
+            {
+                op: 'insert', sheet: 'tasks',
+                row: { id: 'public', subteam_id: 'mechanical', title: 'Public', tags: 'ישן, קיים, אחר', tag_colors: '{"ישן":"red","קיים":"purple","אחר":"orange"}' },
+            },
+            {
+                op: 'insert', sheet: 'tasks',
+                row: { id: 'private', subteam_id: 'mechanical', title: 'Private', admin_only: true, tags: 'ישן', tag_colors: '{"ישן":"red"}' },
+            },
+        ],
+    });
+
+    const forbidden = post(api, {
+        action: 'batch', token: memberToken,
+        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'חדש', color: 'blue' } }],
+    });
+    assert.strictEqual(forbidden.error, 'forbidden');
+
+    post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'חדש', color: 'blue' } }],
+    });
+    const board = post(api, { action: 'board', token: adminToken });
+    assert.deepStrictEqual(board.labels.map(label => label.name), ['חדש', 'קיים']);
+    assert.strictEqual(board.labels[0].color, 'blue');
+    const publicTask = board.tasks.find(task => task.id === 'public');
+    const privateTask = board.tasks.find(task => task.id === 'private');
+    assert.strictEqual(publicTask.tags, 'חדש, קיים, אחר');
+    assert.deepStrictEqual(JSON.parse(publicTask.tag_colors), { חדש: 'blue', קיים: 'purple', אחר: 'orange' });
+    assert.strictEqual(publicTask.title, 'Public');
+    assert.strictEqual(privateTask.tags, 'חדש');
+    assert.deepStrictEqual(JSON.parse(privateTask.tag_colors), { חדש: 'blue' });
+    assert.strictEqual(privateTask.title, 'Private');
+
+    const duplicate = post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'קיים', color: 'yellow' } }],
+    });
+    assert.strictEqual(duplicate.message, 'duplicate_label');
+    assert.strictEqual(post(api, { action: 'board', token: adminToken }).labels[0].name, 'חדש');
+
+    const invalidName = post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'פסיק, בשם' } }],
+    });
+    assert.strictEqual(invalidName.message, 'invalid_label');
+    const invalidColor = post(api, {
+        action: 'batch', token: adminToken,
+        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { color: 'not-a-color' } }],
+    });
+    assert.strictEqual(invalidColor.message, 'invalid_label_color');
+    assert.strictEqual(post(api, { action: 'board', token: adminToken }).labels[0].name, 'חדש');
+});
+
 test('board returns rows with string booleans converted', () => {
     const list = [];
     const api = loadBackend(list);

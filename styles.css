@@ -951,6 +951,12 @@ header h1 {
     gap: 6px;
 }
 
+.label-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .label-selected-summary {
     margin: 0 0 6px;
 }
@@ -990,6 +996,15 @@ header h1 {
     font-size: 0.95rem;
     line-height: 1.35;
     white-space: normal;
+}
+
+.label-picker-row .label-option {
+    flex: 1;
+    min-width: 0;
+}
+
+.label-edit-btn {
+    flex: 0 0 auto;
 }
 
 .label-new-btn {
@@ -1038,6 +1053,11 @@ header h1 {
     border: 1px solid var(--line);
     border-radius: 8px;
     background: #f8f9fa;
+}
+
+.label-form-error {
+    flex-basis: 100%;
+    margin: 0;
 }
 
 .new-label-form[hidden] {

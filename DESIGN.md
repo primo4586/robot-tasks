@@ -150,15 +150,17 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   color is a user label only - it never changes card tints, edges, sorting or
   deadline chips. Default gray is the old neutral pill.
 - **Label picker (modal):** the task form shows selected labels as colored
-  pills and a `＋ הוספת תגית` button. That button opens a separate dialog with
+  pills and a `ניהול תגיות` button. That button opens a separate dialog with
   the shared label catalog as checkbox rows (`label-option`: checkbox +
   colored `.tag` pill; full-width pill) and a `＋ יצירת תגית חדשה` button.
-  It opens an inline form with a `dir="auto"` name input, the `צבע:` color
-  swatch selector (same swatch contract as above), and `יצירה` / `ביטול`
-  buttons. `סיום` returns to the task form. Creating a label adds it to the
-  shared catalog immediately and checks it for the current task; existing
-  tags still only on old tasks appear in the list too. No per-row delete in
-  the task modal.
+  Saved labels have an `עריכה` control for settings managers; it edits name
+  and color and updates all existing task uses. Legacy-only task tags remain
+  selectable but are not editable until they are added to the catalog.
+  Creating a label or editing one uses an inline form with a `dir="auto"` name
+  input, the `צבע:` color swatch selector (same swatch contract as above), and
+  `יצירה` / `שמירה` plus `ביטול` buttons. `סיום` returns to the task form.
+  Creating a label adds it to the shared catalog immediately and checks it
+  for the current task. No per-row delete in the task modal.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives

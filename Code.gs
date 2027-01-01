@@ -20,6 +20,7 @@ var SHEETS = {
   people: [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']],
   labels: [['id', 'name', 'color', 'sort']]
 };
+var LABEL_COLORS_ = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray'];
 
 var CALENDAR_PROP = 'CALENDAR_ID';
 var CALENDAR_NAME = 'FRC 4586 משימות';
@@ -229,8 +230,85 @@ function isAdminOrBootstrap_(token) {
 
 function batchTouchesSettings_(ops) {
   return Array.isArray(ops) && ops.some(function (op) {
-    return op && (op.sheet === 'people' || op.sheet === 'subteams');
+    return op && (op.sheet === 'people' || op.sheet === 'subteams' ||
+      (op.sheet === 'labels' && op.op !== 'insert'));
   });
+}
+
+function validateLabelUpdates_(ops) {
+  var updates = ops.filter(function (op) { return op && op.sheet === 'labels' && op.op === 'update'; });
+  if (!updates.length) return;
+  var labels = readRows_('labels');
+  var names = {};
+  labels.forEach(function (label) { names['$' + String(label.id)] = String(label.name || '').trim(); });
+  var nameChanged = false;
+  updates.forEach(function (op) {
+    var id = String(op.id == null ? '' : op.id);
+    var label = labels.find(function (item) { return String(item.id) === id; });
+    if (!label) return;
+    var fields = op.fields || {};
+    if (Object.prototype.hasOwnProperty.call(fields, 'name')) {
+      var name = String(fields.name == null ? '' : fields.name).trim();
+      if (!name || name.length > 60 || name.indexOf(',') >= 0) throw new Error('invalid_label');
+      names['$' + id] = name;
+      if (name !== String(label.name || '').trim()) nameChanged = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'color') &&
+        LABEL_COLORS_.indexOf(String(fields.color)) < 0) throw new Error('invalid_label_color');
+  });
+  if (!nameChanged) return;
+  var seen = {};
+  labels.forEach(function (label) {
+    var id = '$' + String(label.id);
+    var name = names[id];
+    if (!name) return;
+    var key = '$' + name;
+    if (seen[key] && seen[key] !== id) throw new Error('duplicate_label');
+    seen[key] = id;
+  });
+}
+
+function migrateLabelTasks_(oldName, newName, color) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('tasks');
+  if (!sh) return;
+  var h = headers_(sh);
+  var tagsCol = h.indexOf('tags');
+  var colorsCol = h.indexOf('tag_colors');
+  if (tagsCol < 0 || sh.getLastRow() < 2) return;
+  for (var rowNum = 2; rowNum <= sh.getLastRow(); rowNum++) {
+    var values = sh.getRange(rowNum, 1, 1, h.length).getValues()[0];
+    var oldTags = String(values[tagsCol] == null ? '' : values[tagsCol]);
+    var tags = oldTags.split(',').map(function (tag) { return tag.trim(); });
+    if (tags.indexOf(oldName) < 0) continue;
+    var seen = {};
+    var nextTags = [];
+    tags.forEach(function (tag) {
+      var name = tag === oldName ? newName : tag;
+      var key = '$' + name;
+      if (!name || seen[key]) return;
+      seen[key] = true;
+      nextTags.push(name);
+    });
+    var nextTagText = nextTags.join(', ');
+    values[tagsCol] = nextTagText;
+    sh.getRange(rowNum, tagsCol + 1).setNumberFormat('@').setValue(nextTagText);
+    if (colorsCol >= 0) {
+      var colors = {};
+      try {
+        var parsed = JSON.parse(String(values[colorsCol] == null ? '' : values[colorsCol]));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) colors = parsed;
+      } catch (err) {}
+      delete colors[oldName];
+      if (color === 'gray') delete colors[newName];
+      else colors[newName] = color;
+      var nextColorText = Object.keys(colors).length ? JSON.stringify(colors) : '';
+      values[colorsCol] = nextColorText;
+      sh.getRange(rowNum, colorsCol + 1).setNumberFormat('@').setValue(nextColorText);
+    }
+    var task = {};
+    h.forEach(function (key, col) { task[key] = cell_(values[col]); });
+    syncTaskCalendarRow_(sh, h, rowNum, task);
+  }
 }
 
 function login_(req) {
@@ -703,6 +781,7 @@ function batch_(ops, token) {
   try {
     subteamNamesCache_ = null;
     assertTaskAccess_(ops, token);
+    validateLabelUpdates_(ops);
     var tasksById = {};
     readRows_('tasks').forEach(function (task) { tasksById[String(task.id)] = task; });
     ops.forEach(function (op) {
@@ -762,6 +841,14 @@ function batch_(ops, token) {
           syncTaskCalendarRow_(sh, h, r, taskUpdate);
           queueAssignmentEvents_(previousTask, taskUpdate, assignmentEvents);
           tasksById[String(op.id)] = taskUpdate;
+        } else if (op.sheet === 'labels' &&
+                   (Object.prototype.hasOwnProperty.call(fields, 'name') ||
+                    Object.prototype.hasOwnProperty.call(fields, 'color'))) {
+          var oldLabelName = String(previousTask.name == null ? '' : previousTask.name).trim();
+          var newLabelName = String(previousTask.name == null ? '' : vals[h.indexOf('name')]).trim();
+          var newLabelColor = String(previousTask.color == null ? '' : vals[h.indexOf('color')]);
+          if (LABEL_COLORS_.indexOf(newLabelColor) < 0) newLabelColor = 'gray';
+          if (oldLabelName) migrateLabelTasks_(oldLabelName, newLabelName, newLabelColor);
         }
         results.push({ id: op.id });
       } else if (op.op === 'delete') {

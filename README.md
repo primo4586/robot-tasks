@@ -11,7 +11,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Admin-only Missions**: Admins can mark a mission private; only signed-in admins can view or change it in the app or dashboard
 - **Task & Subtask Assignments**: Pick a responsible person for any task or subtask; their name shows as a badge on both pages, and renaming/removing a person updates assignments automatically
 - **Hebrew First**: RTL interface in Hebrew with Heebo font, and bidi handling so English task titles read correctly inside Hebrew lines
-- **Easy Task Management**: Add tasks with optional deadlines and shared color-coded labels, shown as pills on both pages
+- **Easy Task Management**: Add tasks with optional deadlines and shared color-coded labels; settings managers can rename labels or change their colors across existing tasks
 - **Task Completion**: Mark tasks as done with a simple checkbox
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red
 - **Google Calendar Sync**: Tasks with deadlines appear as all-day events on a shared Google Calendar; editing, completing, or deleting a task updates the calendar automatically
@@ -97,7 +97,7 @@ The site is static, so shared tasks live in a Google Sheet behind a small Google
 5. Put that URL into `shared.js` as `API_URL` and commit. Until then the site runs per-device and shows a note saying so.
 6. Optional: connect Google Calendar by following **Google Calendar sync** below (runs `setupCalendar` once and publishes a new web app version).
 
-The Sheet is the source of truth. Tabs `subteams`, `tasks`, `people`, and `labels` can be opened and fixed by hand at any time. If the `people` or `labels` tab is missing, the updated `Code.gs` creates it on the first write. Publish the current `Code.gs` as a new Apps Script version before using the shared label picker on the live site.
+The Sheet is the source of truth. Tabs `subteams`, `tasks`, `people`, and `labels` can be opened and fixed by hand at any time. If the `people` or `labels` tab is missing, the updated `Code.gs` creates it on the first write. Publish the current `Code.gs` as a new Apps Script version before using the shared label picker or editing labels on the live site.
 
 ## Accounts and admin setup (one-time, ~5 min)
 

@@ -365,6 +365,20 @@ function serializeTagEntries(entries) {
     };
 }
 
+function renameTagEntries(entries, fromName, toName, color) {
+    const renamed = [];
+    (entries || []).forEach(entry => {
+        const name = entry.name === fromName ? toName : entry.name;
+        const existing = renamed.find(item => item.name === name);
+        if (existing) {
+            if (name === toName) existing.color = color;
+            return;
+        }
+        renamed.push({ name, color: name === toName ? color : entry.color });
+    });
+    return renamed;
+}
+
 // The label picker shows the saved label catalog plus any tags still living
 // only on old tasks, so existing labels stay visible before the labels tab is
 // populated. Saved catalog colors win.

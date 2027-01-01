@@ -231,7 +231,7 @@ function isAdminOrBootstrap_(token) {
 function batchTouchesSettings_(ops) {
   return Array.isArray(ops) && ops.some(function (op) {
     return op && (op.sheet === 'people' || op.sheet === 'subteams' ||
-      (op.sheet === 'labels' && op.op !== 'insert'));
+      (op.sheet === 'labels' && op.op === 'delete'));
   });
 }
 

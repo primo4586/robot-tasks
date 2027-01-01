@@ -257,7 +257,7 @@ test('labels are public, migrate on first write, and board returns them', () => 
     assert.strictEqual(board.labels[0].color, 'red');
 });
 
-test('label edits require admin access and migrate names and colors on every task', () => {
+test('anyone can edit labels and migrate tag names and colors on every task', () => {
     const list = [];
     const api = loadBackend(list);
     api.setup();
@@ -267,13 +267,11 @@ test('label edits require admin access and migrate names and colors on every tas
             { op: 'insert', sheet: 'labels', row: { id: 'old', name: 'ישן', color: 'red', sort: 0 } },
             { op: 'insert', sheet: 'labels', row: { id: 'existing', name: 'קיים', color: 'green', sort: 1 } },
             { op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת', sort: 0 } },
-            { op: 'insert', sheet: 'people', row: { id: 'member', name: 'חבר', sort: 1 } },
         ],
     });
     post(api, { action: 'update_user', id: 'admin', password: 'secret' });
     post(api, { action: 'update_user', id: 'admin', is_admin: true });
     const adminToken = post(api, { action: 'login', id: 'admin', password: 'secret' }).token;
-    const memberToken = post(api, { action: 'login', id: 'member' }).token;
     post(api, {
         action: 'batch', token: adminToken,
         ops: [
@@ -288,14 +286,8 @@ test('label edits require admin access and migrate names and colors on every tas
         ],
     });
 
-    const forbidden = post(api, {
-        action: 'batch', token: memberToken,
-        ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'חדש', color: 'blue' } }],
-    });
-    assert.strictEqual(forbidden.error, 'forbidden');
-
     post(api, {
-        action: 'batch', token: adminToken,
+        action: 'batch',
         ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'חדש', color: 'blue' } }],
     });
     const board = post(api, { action: 'board', token: adminToken });
@@ -309,21 +301,22 @@ test('label edits require admin access and migrate names and colors on every tas
     assert.strictEqual(privateTask.tags, 'חדש');
     assert.deepStrictEqual(JSON.parse(privateTask.tag_colors), { חדש: 'blue' });
     assert.strictEqual(privateTask.title, 'Private');
+    assert.deepStrictEqual(post(api, { action: 'board' }).tasks.map(task => task.id), ['public']);
 
     const duplicate = post(api, {
-        action: 'batch', token: adminToken,
+        action: 'batch',
         ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'קיים', color: 'yellow' } }],
     });
     assert.strictEqual(duplicate.message, 'duplicate_label');
     assert.strictEqual(post(api, { action: 'board', token: adminToken }).labels[0].name, 'חדש');
 
     const invalidName = post(api, {
-        action: 'batch', token: adminToken,
+        action: 'batch',
         ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { name: 'פסיק, בשם' } }],
     });
     assert.strictEqual(invalidName.message, 'invalid_label');
     const invalidColor = post(api, {
-        action: 'batch', token: adminToken,
+        action: 'batch',
         ops: [{ op: 'update', sheet: 'labels', id: 'old', fields: { color: 'not-a-color' } }],
     });
     assert.strictEqual(invalidColor.message, 'invalid_label_color');

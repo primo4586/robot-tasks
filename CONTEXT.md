@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=43` on every served asset, matching `SW_VERSION = 43`
+- Asset version: `v=44` on every served asset, matching `SW_VERSION = 44`
   in `sw.js`.
 - Tests: 58 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -99,12 +99,12 @@ the server subscription and always requests local unsubscribe.
   parses it and `mergeLabelCatalog` folds in any tags found only on old tasks
   so existing data stays visible. The task modal shows selected labels as
   colored pills; `ניהול תגיות` opens a separate dialog with the catalog
-  checkbox list and `＋ יצירת תגית חדשה` name + color form. Label insertion is
-  public and offline-queued. Saved labels can be edited by settings managers;
-  the backend updates matching tags and colors on every task, including
-  private tasks, in the same locked write. Label updates require an admin
-  session once an active admin exists. Task saves still write `tags` /
-  `tag_colors` for compatibility.
+  checkbox list and `＋ יצירת תגית חדשה` name + color form. Label insertion
+  and edits are public and offline-queued. Anyone can edit a saved label; the
+  backend updates matching tags and colors on every task, including private
+  tasks, in the same locked write. This only changes copied label metadata on
+  private tasks; all other private-task writes remain admin-gated. Task saves
+  still write `tags` / `tag_colors` for compatibility.
 - Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
   `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
   `password_hash`; legacy rows missing auth columns read as non-admin without
@@ -161,6 +161,10 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Make shared label edits public.** Any user can rename or
+  recolor catalog labels, even after an admin is configured. The backend
+  migrates matching copied tag metadata on public and admin-only tasks;
+  unrelated private-task fields remain protected. Assets bumped to `v=44`.
 - **2027-01-01 - Manage and edit shared labels.** Renamed the task-modal
   control to `ניהול תגיות`; saved catalog labels now have an edit flow for
   name and color. The backend requires settings access and migrates matching

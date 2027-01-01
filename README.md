@@ -11,7 +11,7 @@ A simple, easy-to-use task management web app for FRC Team 4586 Primo to manage 
 - **Admin-only Missions**: Admins can mark a mission private; only signed-in admins can view or change it in the app or dashboard
 - **Task & Subtask Assignments**: Pick a responsible person for any task or subtask; their name shows as a badge on both pages, and renaming/removing a person updates assignments automatically
 - **Hebrew First**: RTL interface in Hebrew with Heebo font, and bidi handling so English task titles read correctly inside Hebrew lines
-- **Easy Task Management**: Add tasks with optional deadlines and shared color-coded labels; settings managers can rename labels or change their colors across existing tasks
+- **Easy Task Management**: Add tasks with optional deadlines and shared color-coded labels; anyone can rename labels or change their colors across existing tasks
 - **Task Completion**: Mark tasks as done with a simple checkbox
 - **Deadline Tracking**: Set deadlines and see overdue tasks highlighted in red
 - **Google Calendar Sync**: Tasks with deadlines appear as all-day events on a shared Google Calendar; editing, completing, or deleting a task updates the calendar automatically

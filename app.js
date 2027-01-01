@@ -142,7 +142,7 @@ async function refreshFromRemote() {
 
 function isSettingsOp(op) {
     return !!op && (op.sheet === 'people' || op.sheet === 'subteams' ||
-        (op.sheet === 'labels' && op.op !== 'insert'));
+        (op.sheet === 'labels' && op.op === 'delete'));
 }
 
 function isAdminOnlyTaskOp(op) {
@@ -1401,7 +1401,7 @@ function renderLabelList() {
         option.appendChild(pill);
         row.appendChild(option);
         const savedLabel = state.labels.find(item => item.name === label.name);
-        if (savedLabel && canManageSettings()) {
+        if (savedLabel) {
             const edit = document.createElement('button');
             edit.type = 'button';
             edit.className = 'btn-secondary btn-small label-edit-btn';
@@ -1479,11 +1479,6 @@ function saveNewLabel() {
         const label = state.labels.find(item => item.id === editingLabelId);
         if (!label) {
             labelFormError.textContent = 'לא ניתן למצוא את התגית. סגרו ופתחו מחדש את החלון.';
-            labelFormError.hidden = false;
-            return;
-        }
-        if (!canManageSettings()) {
-            labelFormError.textContent = 'נדרשת הרשאת מנהל/ת לעריכת תגיות.';
             labelFormError.hidden = false;
             return;
         }

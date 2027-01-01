@@ -37,10 +37,10 @@ input[type="date"] {
     text-align: right;
 }
 
-/* A black border keeps every button (primary, secondary, icon, tools)
-   visible against light cards and the glass header. */
-button {
-    border: 1px solid #000 !important;
+/* Black borders keep the task creator menu's buttons visible. Scoped to
+   the task modal; other buttons keep their existing surfaces. */
+#task-modal button {
+    border: 1px solid #000;
 }
 
 .container {

@@ -75,14 +75,18 @@ A Google Sheet behind an Apps Script web app is the single source of truth.
     Keep the Web Push shared secret and VAPID private key server-side; only the
     public VAPID key may reach the browser. Do not add a login wall to public
     task editing or the dashboard.
+13. **Never push unless requested.** Do not `git push` (or deploy) unless the
+    user explicitly asks in the current request. Committing locally is fine;
+    pushing to `main` is what deploys the live site.
 
 ## Workflow for every change
 
 1. Read `CONTEXT.md` and the code you will touch.
 2. Make the smallest complete change that solves the stated problem.
 3. `node --test` passes; add or adjust tests per `TESTS.md`.
-4. Commit with a message that says what and why; push to `main`.
-5. CI green on the pushed commit.
+4. Commit with a message that says what and why. Push to `main` only when the
+   user explicitly requests it (rule 13).
+5. CI green on the pushed commit (once pushed).
 6. Visual check on the live site (rule 3).
 7. Update `CONTEXT.md` if state or decisions moved (rule 4).
 

@@ -167,7 +167,9 @@ test('setup creates tabs, keeps Hebrew defaults, drops the empty starter sheet',
     const list = [makeSheet('Sheet1', [])];
     const api = loadBackend(list);
     api.setup();
-    assert.deepStrictEqual(list.map(s => s.name).sort(), ['people', 'subteams', 'tasks']);
+    assert.deepStrictEqual(list.map(s => s.name).sort(), ['labels', 'people', 'subteams', 'tasks']);
+    const labels = list.find(s => s.name === 'labels');
+    assert.deepStrictEqual(labels.rows, [['id', 'name', 'color', 'sort']]);
     const sub = list.find(s => s.name === 'subteams');
     assert.deepStrictEqual(sub.rows[0], ['id', 'name', 'sort']);
     assert.strictEqual(sub.rows[1][1], 'מכניקה');
@@ -229,6 +231,30 @@ test('board returns people and batch creates a missing people tab with headers',
     assert.strictEqual(board.people[0].name, 'דנה');
     assert.strictEqual(board.people[0].is_admin, false);
     assert.strictEqual(board.people[0].has_password, false);
+});
+
+test('labels are public, migrate on first write, and board returns them', () => {
+    const list = [];
+    const api = loadBackend(list);
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'labels', row: { id: 'l1', name: 'דחוף', color: 'red', sort: 1 } }],
+    });
+    const sheet = list.find(s => s.name === 'labels');
+    assert.deepStrictEqual(sheet.rows[0], ['id', 'name', 'color', 'sort']);
+
+    api.setup();
+    post(api, { action: 'batch', ops: [{ op: 'insert', sheet: 'people', row: { id: 'admin', name: 'מנהלת', sort: 0 } }] });
+    post(api, { action: 'update_user', id: 'admin', password: 'secret' });
+    post(api, { action: 'update_user', id: 'admin', is_admin: true });
+    post(api, {
+        action: 'batch',
+        ops: [{ op: 'insert', sheet: 'labels', row: { id: 'l2', name: 'מכני', color: 'blue', sort: 2 } }],
+    });
+
+    const board = post(api, { action: 'board' });
+    assert.deepStrictEqual(board.labels.map(l => l.name), ['דחוף', 'מכני']);
+    assert.strictEqual(board.labels[0].color, 'red');
 });
 
 test('board returns rows with string booleans converted', () => {

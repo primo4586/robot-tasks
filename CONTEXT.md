@@ -10,9 +10,9 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=39` on every served asset, matching `SW_VERSION = 39`
+- Asset version: `v=40` on every served asset, matching `SW_VERSION = 40`
   in `sw.js`.
-- Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
+- Tests: 55 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.
@@ -94,8 +94,14 @@ the server subscription and always requests local unsubscribe.
   JSON map keyed by tag name (`gray` is the default and omitted), so `tags`
   stays plain names for older clients. The palette is `red, orange, yellow,
   green, blue, purple, pink, gray`; `createTagList` renders colored pills.
-  The add/edit modal has tag rows with a name input and Hebrew color select;
-  no tag manager or filtering.
+  Labels also have a shared catalog in the `labels` Sheet tab
+  (`id`, `name`, `color`, `sort`) returned by `board`; `normalizeLabels`
+  parses it and `mergeLabelCatalog` folds in any tags found only on old tasks
+  so existing data stays visible. The task modal's tags field is a checkbox
+  list of that catalog plus a `＋ יצירת תגית חדשה` button that opens an inline
+  name + color form; creating a label inserts it into the `labels` tab
+  (public, offline-queued) and checks it for the current task. Task saves
+  still write `tags` / `tag_colors` for compatibility.
 - Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
   `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
   `password_hash`; legacy rows missing auth columns read as non-admin without
@@ -115,12 +121,14 @@ the server subscription and always requests local unsubscribe.
   key. Apps Script stores the shared secret and public VAPID key; only the
   public key reaches the browser.
 - Subteam: `{ id, name }`
-- Sheet tabs: `subteams`, `tasks` and `people`, each with a header row.
+- Sheet tabs: `subteams`, `tasks`, `people`, and `labels`, each with a header
+  row. `labels` is created/migrated automatically on its first write.
   `Code.gs` converts stored strings to proper types on read; `normalizeRow` /
-  `normalizePeople` in `shared.js` mirror that shape on the client (new fields
-  default to empty/false, so pre-migration rows and old caches stay readable).
+  `normalizeLabels` / `normalizePeople` in `shared.js` mirror that shape on
+  the client (new fields default to empty/false, so pre-migration rows and
+  old caches stay readable).
 - API: POST `{action:'board', token}` reads `subteams`, sanitized `people`,
-  and only public tasks unless the token belongs to an active admin;
+  `labels`, and only public tasks unless the token belongs to an active admin;
   `{action:'batch', ops:[...], token}` writes; plus
   `login` (`id`, optional `password` → `{token, person}`; empty passwords
   work only for non-admin accounts without a password hash), `logout` (`token`),
@@ -150,6 +158,15 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Shared label catalog in the task modal.** User wanted the
+  free-form tag rows replaced with preexisting labels plus a "create new label"
+  option. Added a `labels` Sheet tab (`id`, `name`, `color`, `sort`) returned
+  by `board`; the task modal lists labels as checkboxes with colored pills and
+  an inline `＋ יצירת תגית חדשה` form that inserts a new label into the shared
+  catalog and checks it. Legacy tags still on tasks are merged into the list
+  so existing data stays visible/editable. Label writes are public like task
+  writes and go through the offline queue. Live backend needs the updated
+  `Code.gs` published. Assets bumped to `v=40`.
 - **2027-01-01 - Black border on task modal buttons.** Users found the task
   creator menu's buttons hard to spot. All `<button>` elements inside
   `#task-modal` (submit, cancel, add tag/subtask, tools, close, row deletes)

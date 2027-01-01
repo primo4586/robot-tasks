@@ -34,6 +34,7 @@ const state = {
     subteams: [],
     tasks: {},
     people: [],
+    labels: [],
     activeSubteam: null,
 };
 
@@ -46,12 +47,13 @@ function tasksFor(subteamId) {
     return state.tasks[subteamId];
 }
 
-function applyBoard(subteams, tasks, people) {
+function applyBoard(subteams, tasks, people, labels) {
     state.subteams = subteams;
     state.tasks = isAdminSession() ? tasks : Object.fromEntries(
         Object.entries(tasks).map(([id, list]) => [id, list.filter(task => !task.admin_only)])
     );
     state.people = people || [];
+    state.labels = normalizeLabels(labels);
     if (auth && auth.person) {
         const me = state.people.find(p => p.id === auth.person.id);
         if (me && me.name && me.name !== auth.person.name) {
@@ -64,7 +66,7 @@ function applyBoard(subteams, tasks, people) {
 }
 
 function cacheBoard() {
-    Local.write({ subteams: state.subteams, tasks: state.tasks, people: state.people });
+    Local.write({ subteams: state.subteams, tasks: state.tasks, people: state.people, labels: state.labels });
 }
 
 function hidePrivateTasks() {
@@ -131,7 +133,8 @@ async function refreshFromRemote() {
         .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
         .map(s => ({ id: String(s.id), name: String(s.name) }));
     const people = normalizePeople(data.people);
-    applyBoard(subteams, tasks, people);
+    const labels = normalizeLabels(data.labels);
+    applyBoard(subteams, tasks, people, labels);
     cacheBoard();
     boardLoaded = true;
     render();
@@ -1199,6 +1202,14 @@ let editingTaskId = null;
 let modalSubtasks = [];
 let modalTags = [];
 
+const newLabelForm = document.getElementById('new-label-form');
+const newLabelName = document.getElementById('new-label-name');
+const newLabelColor = document.getElementById('new-label-color');
+
+function labelCatalog() {
+    return mergeLabelCatalog(state.labels, Object.values(state.tasks).flat());
+}
+
 function fillAssigneeSelect(select, current) {
     select.innerHTML = '';
     const blank = document.createElement('option');
@@ -1230,9 +1241,13 @@ function openTaskModal(task) {
     document.getElementById('task-deadline').value = task && task.deadline ? task.deadline : '';
     fillAssigneeSelect(document.getElementById('task-assignee'), task ? task.assignee : '');
     descEditor.innerHTML = task ? descriptionToHtml(task.description) : '';
-    modalTags = parseTagEntries(task ? task.tags : '', task ? task.tag_colors : '');
-    if (modalTags.length === 0) modalTags.push({ name: '', color: DEFAULT_TAG_COLOR });
-    renderModalTags();
+    const catalog = labelCatalog();
+    modalTags = parseTagEntries(task ? task.tags : '', task ? task.tag_colors : '').map(tag => {
+        const known = catalog.find(label => label.name === tag.name);
+        return { name: tag.name, color: known ? known.color : tag.color };
+    });
+    newLabelForm.hidden = true;
+    renderLabelList();
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
     renderModalSubtasks();
     modal.classList.add('active');
@@ -1248,6 +1263,8 @@ function closeModal() {
     descEditor.innerHTML = '';
     modalSubtasks = [];
     modalTags = [];
+    newLabelForm.hidden = true;
+    newLabelName.value = '';
 }
 
 // WYSIWYG toolbar: exactly two commands. mousedown is kept from moving focus
@@ -1330,68 +1347,94 @@ document.getElementById('add-subtask-btn').addEventListener('click', () => {
     inputs[inputs.length - 1].focus();
 });
 
-function renderModalTags() {
-    const rows = document.getElementById('tag-rows');
-    rows.innerHTML = '';
-    modalTags.forEach((tag, i) => {
-        const row = document.createElement('div');
-        row.className = 'modal-tag-row';
+function renderLabelList() {
+    const list = document.getElementById('label-list');
+    list.innerHTML = '';
+    labelCatalog().forEach(label => {
+        const row = document.createElement('label');
+        row.className = 'label-option';
 
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.dir = 'auto';
-        input.placeholder = 'שם התגית';
-        input.value = tag.name;
-        input.addEventListener('input', () => { tag.name = input.value; });
-
-        const field = document.createElement('span');
-        field.className = 'tag-color-field';
-
-        const colorLabel = document.createElement('span');
-        colorLabel.className = 'tag-color-label';
-        colorLabel.textContent = 'צבע:';
-
-        const selectedColor = TAG_COLORS.includes(tag.color) ? tag.color : DEFAULT_TAG_COLOR;
-        const select = document.createElement('select');
-        select.className = 'tag-color-select tag-color-' + selectedColor;
-        select.setAttribute('aria-label', 'צבע התגית');
-        TAG_COLORS.forEach(color => {
-            const option = document.createElement('option');
-            option.value = color;
-            option.textContent = TAG_COLOR_LABELS[color];
-            select.appendChild(option);
-        });
-        select.value = selectedColor;
-        select.addEventListener('change', () => {
-            tag.color = select.value;
-            select.className = 'tag-color-select tag-color-' + tag.color;
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = modalTags.some(tag => tag.name === label.name);
+        cb.addEventListener('change', () => {
+            if (cb.checked) {
+                if (!modalTags.some(tag => tag.name === label.name)) {
+                    modalTags.push({ name: label.name, color: label.color });
+                }
+            } else {
+                modalTags = modalTags.filter(tag => tag.name !== label.name);
+            }
         });
 
-        field.appendChild(colorLabel);
-        field.appendChild(select);
+        const pill = document.createElement('span');
+        pill.className = 'tag tag-color-' + label.color;
+        pill.textContent = label.name;
 
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'subtask-del';
-        del.textContent = '🗑️';
-        del.title = 'הסרת תגית';
-        del.addEventListener('click', () => {
-            modalTags.splice(i, 1);
-            renderModalTags();
-        });
-
-        row.appendChild(input);
-        row.appendChild(field);
-        row.appendChild(del);
-        rows.appendChild(row);
+        row.appendChild(cb);
+        row.appendChild(pill);
+        list.appendChild(row);
     });
 }
 
-document.getElementById('add-tag-btn').addEventListener('click', () => {
-    modalTags.push({ name: '', color: DEFAULT_TAG_COLOR });
-    renderModalTags();
-    const inputs = document.querySelectorAll('#tag-rows input[type="text"]');
-    inputs[inputs.length - 1].focus();
+function setNewLabelColor(color) {
+    const selected = TAG_COLORS.includes(color) ? color : DEFAULT_TAG_COLOR;
+    newLabelColor.value = selected;
+    newLabelColor.className = 'tag-color-select tag-color-' + selected;
+}
+
+function setNewLabelFormOpen(open) {
+    newLabelForm.hidden = !open;
+    if (open) {
+        newLabelName.value = '';
+        setNewLabelColor(DEFAULT_TAG_COLOR);
+        newLabelName.focus();
+    }
+}
+
+function saveNewLabel() {
+    const name = newLabelName.value.replace(/,/g, ' ').trim();
+    if (!name) {
+        newLabelName.focus();
+        return;
+    }
+    const color = TAG_COLORS.includes(newLabelColor.value) ? newLabelColor.value : DEFAULT_TAG_COLOR;
+    const existing = labelCatalog().find(label => label.name === name);
+    if (existing) {
+        if (!modalTags.some(tag => tag.name === existing.name)) {
+            modalTags.push({ name: existing.name, color: existing.color });
+        }
+    } else {
+        const sort = state.labels.reduce((max, label) => Math.max(max, Number(label.sort) || 0), -1) + 1;
+        const label = { id: newId(), name, color, sort };
+        state.labels.push(label);
+        modalTags.push({ name, color });
+        cacheBoard();
+        commit([{ op: 'insert', sheet: 'labels', row: { id: label.id, name: label.name, color: label.color, sort: label.sort } }]);
+    }
+    newLabelForm.hidden = true;
+    newLabelName.value = '';
+    renderLabelList();
+}
+
+TAG_COLORS.forEach(color => {
+    const option = document.createElement('option');
+    option.value = color;
+    option.textContent = TAG_COLOR_LABELS[color];
+    newLabelColor.appendChild(option);
+});
+setNewLabelColor(DEFAULT_TAG_COLOR);
+newLabelColor.addEventListener('change', () => setNewLabelColor(newLabelColor.value));
+
+document.getElementById('new-label-btn').addEventListener('click', () => setNewLabelFormOpen(true));
+document.getElementById('new-label-save').addEventListener('click', saveNewLabel);
+document.getElementById('new-label-cancel').addEventListener('click', () => setNewLabelFormOpen(false));
+newLabelName.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        saveNewLabel();
+    }
 });
 
 modal.querySelector('.close-btn').addEventListener('click', closeModal);
@@ -1452,12 +1495,12 @@ async function init() {
     // screen never looks like a broken empty list while loading.
     const cached = Local.read();
     if (cached) {
-        applyBoard(cached.subteams, cached.tasks, normalizePeople(cached.people));
+        applyBoard(cached.subteams, cached.tasks, normalizePeople(cached.people), normalizeLabels(cached.labels));
         render();
     } else if (configured) {
         renderLoading();
     } else {
-        applyBoard(DEFAULT_SUBTEAMS, {}, []);
+        applyBoard(DEFAULT_SUBTEAMS, {}, [], []);
         render();
     }
     renderAuthUI();

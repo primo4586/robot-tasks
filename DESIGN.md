@@ -149,12 +149,14 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   deadline on manage cards and under the title row on dashboard rows. A tag
   color is a user label only - it never changes card tints, edges, sorting or
   deadline chips. Default gray is the old neutral pill.
-- **Tag rows (modal):** `dir="auto"` name input + color selector + delete
-  button per row; add button below. The selector has a small `צבע:` label
-  above a rounded swatch filled with the selected tag color (yellow uses a
-  dedicated `--tag-swatch` yellow so it reads yellow); the swatch has
-  no text, while the native dropdown keeps the Hebrew color names (אדום,
-  כתום, צהוב, ירוק, כחול, סגול, ורוד, אפור) for choosing. One blank row shows when a task has no tags yet.
+- **Label picker (modal):** the tags field lists the shared label catalog as
+  checkbox rows (`label-option`: checkbox + colored `.tag` pill; full-width
+  pill). The last row is a `＋ יצירת תגית חדשה` button; it opens an inline
+  form with a `dir="auto"` name input, the `צבע:` color swatch selector (same
+  swatch contract as above), and `יצירה` / `ביטול` buttons. Creating a label
+  adds it to the shared catalog immediately and checks it for the current
+  task; existing tags still only on old tasks appear in the list too. No
+  per-row delete in the task modal.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives
@@ -224,7 +226,7 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   description without submitting.
 - **Buttons:** primary = orange background, white text; secondary =
   `#e6e9ef` background, ink text. Inside the task modal (`#task-modal`), all
-  buttons (submit, cancel, add tag/subtask, bold/list tools, close, row
+  buttons (submit, cancel, new label/subtask, bold/list tools, close, row
   deletes) carry a 1px solid `#000` border so they stay visible against the
   white sheet; other buttons keep their original surfaces. Hover lifts 1px
   and deepens the color. Disabled = 50% opacity, no pointer events.

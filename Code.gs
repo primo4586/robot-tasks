@@ -17,7 +17,8 @@ var SHEETS = {
     ['programming', 'תכנות', '2'],
     ['drive', 'נהיגה', '3']],
   tasks: [['id', 'subteam_id', 'title', 'deadline', 'done', 'sort', 'description', 'subtasks', 'tags', 'tag_colors', 'assignee', 'calendar_event_id', 'admin_only']],
-  people: [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']]
+  people: [['id', 'name', 'sort', 'is_admin', 'password_salt', 'password_hash']],
+  labels: [['id', 'name', 'color', 'sort']]
 };
 
 var CALENDAR_PROP = 'CALENDAR_ID';
@@ -63,7 +64,7 @@ function doPost(e) {
             task.admin_only = isTrue_(task.admin_only);
             return task;
           });
-        return json_({ subteams: readRows_('subteams'), tasks: tasks, people: publicPeople_() });
+        return json_({ subteams: readRows_('subteams'), tasks: tasks, people: publicPeople_(), labels: readRows_('labels') });
       }
       case 'batch': {
         var ops = req.ops || [];

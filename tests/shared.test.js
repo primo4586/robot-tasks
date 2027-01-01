@@ -9,7 +9,7 @@ function loadShared(fetchImpl) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
     const sandbox = { fetch: fetchImpl, AbortController, setTimeout, clearTimeout };
     vm.runInNewContext(
-        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, notificationErrorMessage, normalizeRow, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, TAG_COLORS };',
+        src + '\n;globalThis.__api = { newId, formatDate, isOverdue, isDueSoon, apiPost, notificationErrorMessage, normalizeRow, normalizeLabels, normalizePeople, urgencyRank, sortTasks, createBoardCache, descriptionToHtml, htmlToMd, parseSubtasks, serializeSubtasks, renameAssigneeInSubtasks, parseTags, parseTagColors, parseTagEntries, serializeTagEntries, mergeLabelCatalog, TAG_COLORS };',
         sandbox
     );
     return sandbox.__api;
@@ -248,6 +248,30 @@ test('tags are trimmed, deduped, and keep their chosen color', () => {
     assert.strictEqual(out.tag_colors, '{"a":"red","c d":"pink"}');
     assert.strictEqual(api.serializeTagEntries([]).tag_colors, '');
     assert.strictEqual(api.parseTags(null).length, 0);
+});
+
+test('labels normalize from the sheet and merge legacy task tags', () => {
+    const api = loadShared();
+    const labels = api.normalizeLabels([
+        { id: 'l2', name: ' דחוף ', color: 'red', sort: '2' },
+        { id: 'l1', name: 'מכני', color: 'bad', sort: 1 },
+        { id: '', name: 'x' },
+        { id: 'l3', name: 'a,b', color: 'blue', sort: 0 },
+    ]);
+    assert.deepStrictEqual(labels.map(l => [l.id, l.name, l.color, l.sort]), [
+        ['l3', 'a b', 'blue', 0],
+        ['l1', 'מכני', 'gray', 1],
+        ['l2', 'דחוף', 'red', 2],
+    ]);
+    const merged = api.mergeLabelCatalog(labels, [
+        { tags: 'דחוף, ישן', tag_colors: '{"דחוף":"blue","ישן":"green"}' },
+    ]);
+    assert.strictEqual(JSON.stringify(merged.map(l => [l.name, l.color])), JSON.stringify([
+        ['a b', 'blue'],
+        ['מכני', 'gray'],
+        ['דחוף', 'red'],
+        ['ישן', 'green'],
+    ]));
 });
 
 test('sortTasks orders overdue, soon, later, no-deadline, done last; input untouched', () => {

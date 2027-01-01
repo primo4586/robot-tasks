@@ -132,6 +132,18 @@ function normalizeRow(row) {
     };
 }
 
+function normalizeLabels(rows) {
+    return (rows || [])
+        .map(row => ({
+            id: String(row && row.id != null ? row.id : ''),
+            name: row && row.name != null ? String(row.name).replace(/,/g, ' ').trim() : '',
+            color: row && TAG_COLORS.includes(row.color) ? row.color : DEFAULT_TAG_COLOR,
+            sort: Number(row && row.sort) || 0,
+        }))
+        .filter(label => label.id && label.name)
+        .sort((a, b) => a.sort - b.sort);
+}
+
 function normalizePeople(rows) {
     return (rows || [])
         .map(row => ({
@@ -351,6 +363,26 @@ function serializeTagEntries(entries) {
         tags: names.join(', '),
         tag_colors: Object.keys(colors).length ? JSON.stringify(colors) : '',
     };
+}
+
+// The label picker shows the saved label catalog plus any tags still living
+// only on old tasks, so existing labels stay visible before the labels tab is
+// populated. Saved catalog colors win.
+function mergeLabelCatalog(labels, tasks) {
+    const byName = new Map();
+    (labels || []).forEach(label => {
+        if (!label || !label.name) return;
+        byName.set(label.name, {
+            name: label.name,
+            color: TAG_COLORS.includes(label.color) ? label.color : DEFAULT_TAG_COLOR,
+        });
+    });
+    (tasks || []).forEach(task => {
+        parseTagEntries(task && task.tags, task && task.tag_colors).forEach(entry => {
+            if (!byName.has(entry.name)) byName.set(entry.name, entry);
+        });
+    });
+    return [...byName.values()];
 }
 
 function createTagList(tagsText, colorsText) {

@@ -95,6 +95,11 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
 - Both pages: `<html lang="he" dir="rtl">`; all UI copy is Hebrew.
 - Mixed-content text (task titles, subteam names, chips) gets
   `unicode-bidi: plaintext`; user-input fields get `dir="auto"`.
+- Empty inputs and placeholders render RTL (`input:placeholder-shown` and
+  `.md-editor:empty`) so Hebrew placeholder text aligns right; once a value is
+  typed, `dir="auto"` still picks direction from its first strong character.
+  Native date inputs align to the right as well, since Chrome locks their
+  internal direction to LTR.
 - Directional CSS uses logical properties: `border-inline-start`,
   `margin-inline`. Never `left`/`right` for semantic edges.
 - Dates render through `formatDate` (he-IL locale), never as raw ISO strings.

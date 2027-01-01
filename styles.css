@@ -21,6 +21,22 @@ body {
     padding: 20px;
 }
 
+/* Empty inputs use RTL so Hebrew placeholders align right; dir="auto"
+   takes over once text is typed. */
+input:placeholder-shown {
+    direction: rtl;
+}
+
+.md-editor:empty {
+    direction: rtl;
+}
+
+/* Chrome keeps native date controls LTR; align them to the RTL start edge. */
+input[type="date"] {
+    direction: rtl;
+    text-align: right;
+}
+
 .container {
     max-width: 900px;
     margin: 0 auto;

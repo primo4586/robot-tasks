@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=32` on every served asset, matching `SW_VERSION = 32`
+- Asset version: `v=33` on every served asset, matching `SW_VERSION = 33`
   in `sw.js`.
 - Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -150,6 +150,11 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - RTL empty inputs.** Empty fields with `dir="auto"` resolved to
+  LTR in Chrome, so Hebrew placeholders aligned left. CSS now forces RTL on
+  `:placeholder-shown` inputs and an empty description editor, and right-aligns
+  native date inputs; typed text still follows `dir="auto"` for mixed
+  Hebrew/English. Assets bumped to `v=33`.
 - **2027-01-01 - Trello-like task modal.** User wanted the add/edit mission
   menu to feel like Trello, especially on phones. The task modal is now a
   larger sheet with a compact header chip, a large title input, a compact

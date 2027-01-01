@@ -37,6 +37,12 @@ input[type="date"] {
     text-align: right;
 }
 
+/* A black border keeps every button (primary, secondary, icon, tools)
+   visible against light cards and the glass header. */
+button {
+    border: 1px solid #000 !important;
+}
+
 .container {
     max-width: 900px;
     margin: 0 auto;

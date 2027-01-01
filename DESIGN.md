@@ -223,8 +223,10 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   second line under the text input. Enter moves to the next input or
   description without submitting.
 - **Buttons:** primary = orange background, white text; secondary =
-  `#e6e9ef` background, ink text. Hover lifts 1px and deepens the color.
-  Disabled = 50% opacity, no pointer events.
+  `#e6e9ef` background, ink text. Every `<button>` (primary, secondary,
+  icons, tools, close) carries a 1px solid `#000` border so it stays visible
+  against the light card surfaces and the glass header. Hover lifts 1px and
+  deepens the color. Disabled = 50% opacity, no pointer events.
 - **Empty / loading / error:** centered, muted `#9aa4b2`. Spinner: 34px ring,
   orange top arc, 0.8s spin. Error state always includes a retry button. The
   dashboard error pill (`.dash-error`) shows only when no board has ever

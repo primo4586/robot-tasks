@@ -1,18 +1,18 @@
 # CONTEXT.md — living context
 
-Last updated: 2026-12-28.
+Last updated: 2027-01-01.
 
 This file is the app's shared memory: what exists now, how it is wired, and
 why the decisions were made. Read it before changing anything; update it in
 the same push as any change to architecture, behavior, or decisions. Rules
 for keeping it honest are at the bottom.
 
-## Current state (2026-12-28)
+## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=28` on every served asset, matching `SW_VERSION = 28`
+- Asset version: `v=29` on every served asset, matching `SW_VERSION = 29`
   in `sw.js`.
-- Tests: 52 passing locally (`node --test`); CI runs on pushes and pull requests.
+- Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
   Script web app; the Sheet is live. Accounts, admin-only missions, and push
   actions need the updated `Code.gs` published as a new web-app version.
@@ -150,6 +150,10 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Enter advances in task form.** Pressing Enter in a task-form
+  input (title, date, tags, subtasks) now focuses the next visible field
+  instead of submitting the form; the description editor keeps Enter for
+  newlines. Assets bumped to `v=29`.
 - **2026-12-28 - Fix Worker fetch injection.** Cloudflare passes its execution
   context as the handler's third argument; exporting the testable handler
   directly caused that context to be called as `fetch`. The exported entrypoint

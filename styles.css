@@ -387,7 +387,7 @@ header h1 {
 /* User-selected tag labels. These colors never signal urgency. */
 .tag-color-red { --tag-bg: #fdecea; --tag-fg: #b3261e; }
 .tag-color-orange { --tag-bg: #fff1e2; --tag-fg: #c2410c; }
-.tag-color-yellow { --tag-bg: #fff6c7; --tag-fg: #7a5900; }
+.tag-color-yellow { --tag-bg: #ffe680; --tag-fg: #6b5200; --tag-swatch: #f0c000; }
 .tag-color-green { --tag-bg: #e6f4ea; --tag-fg: #1e7a34; }
 .tag-color-blue { --tag-bg: #e7f0fd; --tag-fg: #1d4ed8; }
 .tag-color-purple { --tag-bg: #f0e8fd; --tag-fg: #6d28d9; }
@@ -964,9 +964,9 @@ header h1 {
     width: 46px;
     height: 36px;
     padding: 0;
-    border: 2px solid var(--tag-fg, var(--navy));
+    border: 2px solid var(--tag-swatch, var(--tag-fg, var(--navy)));
     border-radius: 8px;
-    background: var(--tag-fg, var(--navy));
+    background: var(--tag-swatch, var(--tag-fg, var(--navy)));
     color: transparent;
     cursor: pointer;
 }

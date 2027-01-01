@@ -64,7 +64,8 @@ text (the existing done-divider hairline, not a new accent).
 Tag label colors (user-chosen labels, never urgency signals) - each is a
 pill background with a dark text color of the same hue:
 red `#fdecea`/`#b3261e`; orange `#fff1e2`/`#c2410c`; yellow
-`#fff6c7`/`#7a5900`; green `#e6f4ea`/`#1e7a34`; blue `#e7f0fd`/`#1d4ed8`;
+`#ffe680`/`#6b5200` (swatch `#f0c000`); green `#e6f4ea`/`#1e7a34`; blue
+`#e7f0fd`/`#1d4ed8`;
 purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
 `#e9edf5`/`var(--navy)`.
 
@@ -150,7 +151,8 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   deadline chips. Default gray is the old neutral pill.
 - **Tag rows (modal):** `dir="auto"` name input + color selector + delete
   button per row; add button below. The selector has a small `צבע:` label
-  above a rounded swatch filled with the selected tag color; the swatch has
+  above a rounded swatch filled with the selected tag color (yellow uses a
+  dedicated `--tag-swatch` yellow so it reads yellow); the swatch has
   no text, while the native dropdown keeps the Hebrew color names (אדום,
   כתום, צהוב, ירוק, כחול, סגול, ורוד, אפור) for choosing. One blank row shows when a task has no tags yet.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)

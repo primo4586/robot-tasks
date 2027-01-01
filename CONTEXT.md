@@ -97,11 +97,11 @@ the server subscription and always requests local unsubscribe.
   Labels also have a shared catalog in the `labels` Sheet tab
   (`id`, `name`, `color`, `sort`) returned by `board`; `normalizeLabels`
   parses it and `mergeLabelCatalog` folds in any tags found only on old tasks
-  so existing data stays visible. The task modal's tags field is a checkbox
-  list of that catalog plus a `＋ יצירת תגית חדשה` button that opens an inline
-  name + color form; creating a label inserts it into the `labels` tab
-  (public, offline-queued) and checks it for the current task. Task saves
-  still write `tags` / `tag_colors` for compatibility.
+  so existing data stays visible. The task modal shows selected labels as
+  colored pills; `＋ הוספת תגית` opens the catalog checkbox list and the
+  `＋ יצירת תגית חדשה` name + color form. Creating a label inserts it into the
+  `labels` tab (public, offline-queued) and checks it for the current task.
+  Task saves still write `tags` / `tag_colors` for compatibility.
 - Person: client shape `{ id, name, sort, is_admin, has_password }`. The Sheet
   `people` tab stores `id`, `name`, `sort`, `is_admin`, `password_salt`,
   `password_hash`; legacy rows missing auth columns read as non-admin without
@@ -158,6 +158,10 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-01 - Collapse label options until requested.** The task modal now
+  shows selected labels as colored pills; `＋ הוספת תגית` reveals the shared
+  checkbox catalog and create-label option. Existing selection and creation
+  behavior is unchanged. Assets bumped to `v=41`.
 - **2027-01-01 - Shared label catalog in the task modal.** User wanted the
   free-form tag rows replaced with preexisting labels plus a "create new label"
   option. Added a `labels` Sheet tab (`id`, `name`, `color`, `sort`) returned

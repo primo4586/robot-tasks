@@ -149,14 +149,15 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   deadline on manage cards and under the title row on dashboard rows. A tag
   color is a user label only - it never changes card tints, edges, sorting or
   deadline chips. Default gray is the old neutral pill.
-- **Label picker (modal):** the tags field lists the shared label catalog as
-  checkbox rows (`label-option`: checkbox + colored `.tag` pill; full-width
-  pill). The last row is a `＋ יצירת תגית חדשה` button; it opens an inline
-  form with a `dir="auto"` name input, the `צבע:` color swatch selector (same
-  swatch contract as above), and `יצירה` / `ביטול` buttons. Creating a label
-  adds it to the shared catalog immediately and checks it for the current
-  task; existing tags still only on old tasks appear in the list too. No
-  per-row delete in the task modal.
+- **Label picker (modal):** the tags field shows selected labels as colored
+  pills and a `＋ הוספת תגית` button. The button opens the shared label catalog
+  as checkbox rows (`label-option`: checkbox + colored `.tag` pill; full-width
+  pill) and a `＋ יצירת תגית חדשה` button. It opens an inline form with a
+  `dir="auto"` name input, the `צבע:` color swatch selector (same swatch
+  contract as above), and `יצירה` / `ביטול` buttons. Creating a label adds it
+  to the shared catalog immediately and checks it for the current task;
+  existing tags still only on old tasks appear in the list too. No per-row
+  delete in the task modal.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives

@@ -1205,9 +1205,17 @@ let modalTags = [];
 const newLabelForm = document.getElementById('new-label-form');
 const newLabelName = document.getElementById('new-label-name');
 const newLabelColor = document.getElementById('new-label-color');
+const labelPicker = document.getElementById('label-picker-panel');
+const labelPickerButton = document.getElementById('label-picker-btn');
 
 function labelCatalog() {
     return mergeLabelCatalog(state.labels, Object.values(state.tasks).flat());
+}
+
+function setLabelPickerOpen(open) {
+    labelPicker.hidden = !open;
+    labelPickerButton.setAttribute('aria-expanded', String(open));
+    labelPickerButton.textContent = open ? 'סגירת אפשרויות תגיות' : '＋ הוספת תגית';
 }
 
 function fillAssigneeSelect(select, current) {
@@ -1246,6 +1254,7 @@ function openTaskModal(task) {
         const known = catalog.find(label => label.name === tag.name);
         return { name: tag.name, color: known ? known.color : tag.color };
     });
+    setLabelPickerOpen(false);
     newLabelForm.hidden = true;
     renderLabelList();
     modalSubtasks = parseSubtasks(task ? task.subtasks : '');
@@ -1263,6 +1272,7 @@ function closeModal() {
     descEditor.innerHTML = '';
     modalSubtasks = [];
     modalTags = [];
+    setLabelPickerOpen(false);
     newLabelForm.hidden = true;
     newLabelName.value = '';
 }
@@ -1350,6 +1360,7 @@ document.getElementById('add-subtask-btn').addEventListener('click', () => {
 function renderLabelList() {
     const list = document.getElementById('label-list');
     list.innerHTML = '';
+    renderSelectedLabels();
     labelCatalog().forEach(label => {
         const row = document.createElement('label');
         row.className = 'label-option';
@@ -1365,6 +1376,7 @@ function renderLabelList() {
             } else {
                 modalTags = modalTags.filter(tag => tag.name !== label.name);
             }
+            renderSelectedLabels();
         });
 
         const pill = document.createElement('span');
@@ -1374,6 +1386,17 @@ function renderLabelList() {
         row.appendChild(cb);
         row.appendChild(pill);
         list.appendChild(row);
+    });
+}
+
+function renderSelectedLabels() {
+    const summary = document.getElementById('selected-labels');
+    summary.innerHTML = '';
+    modalTags.forEach(tag => {
+        const pill = document.createElement('span');
+        pill.className = 'tag tag-color-' + tag.color;
+        pill.textContent = tag.name;
+        summary.appendChild(pill);
     });
 }
 
@@ -1426,6 +1449,7 @@ TAG_COLORS.forEach(color => {
 setNewLabelColor(DEFAULT_TAG_COLOR);
 newLabelColor.addEventListener('change', () => setNewLabelColor(newLabelColor.value));
 
+labelPickerButton.addEventListener('click', () => setLabelPickerOpen(labelPicker.hidden));
 document.getElementById('new-label-btn').addEventListener('click', () => setNewLabelFormOpen(true));
 document.getElementById('new-label-save').addEventListener('click', saveNewLabel);
 document.getElementById('new-label-cancel').addEventListener('click', () => setNewLabelFormOpen(false));

@@ -951,6 +951,15 @@ header h1 {
     gap: 6px;
 }
 
+.label-selected-summary {
+    margin: 0 0 6px;
+}
+
+.label-selected-summary:empty,
+.label-picker-panel[hidden] {
+    display: none;
+}
+
 .form-group label.label-option,
 .label-option {
     display: flex;

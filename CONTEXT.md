@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-01)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=29` on every served asset, matching `SW_VERSION = 29`
+- Asset version: `v=30` on every served asset, matching `SW_VERSION = 30`
   in `sw.js`.
 - Tests: 53 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -151,9 +151,9 @@ the server subscription and always requests local unsubscribe.
 ## Decision log (newest first)
 
 - **2027-01-01 - Enter advances in task form.** Pressing Enter in a task-form
-  input (title, date, tags, subtasks) now focuses the next visible field
-  instead of submitting the form; the description editor keeps Enter for
-  newlines. Assets bumped to `v=29`.
+  input (title, date, tags, subtasks) now focuses the next visible input
+  instead of submitting the form, skipping selects and the description editor;
+  the description editor keeps Enter for newlines. Assets bumped to `v=30`.
 - **2026-12-28 - Fix Worker fetch injection.** Cloudflare passes its execution
   context as the handler's third argument; exporting the testable handler
   directly caused that context to be called as `fetch`. The exported entrypoint

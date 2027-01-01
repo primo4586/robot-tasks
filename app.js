@@ -1402,12 +1402,11 @@ modal.addEventListener('click', e => {
 form.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (!(e.target instanceof HTMLInputElement)) return;
-    const fields = [...form.querySelectorAll('input')]
+    const fields = [...form.querySelectorAll('input, [contenteditable="true"]')]
         .filter(el => el.getClientRects().length > 0);
     const next = fields[fields.indexOf(e.target) + 1];
-    if (!next) return;
     e.preventDefault();
-    next.focus();
+    if (next) next.focus();
 });
 
 form.addEventListener('submit', e => {

@@ -148,10 +148,12 @@ purple `#f0e8fd`/`#6d28d9`; pink `#fde7f1`/`#be185d`; gray
   deadline on manage cards and under the title row on dashboard rows. A tag
   color is a user label only - it never changes card tints, edges, sorting or
   deadline chips. Default gray is the old neutral pill.
-- **Tag rows (modal):** `dir="auto"` name input + color select showing the
-  Hebrew color names (אדום, כתום, צהוב, ירוק, כחול, סגול, ורוד, אפור) with a
-  colored dot preview + delete button per row; add button below. One blank
-  row shows when a task has no tags yet.
+- **Tag rows (modal):** `dir="auto"` name input + color selector + delete
+  button per row; add button below. The selector has a small `צבע:` label
+  above a rounded swatch filled with the selected tag's background and border
+  colors; the swatch shows only the color, while the native dropdown keeps
+  the Hebrew color names (אדום, כתום, צהוב, ירוק, כחול, סגול, ורוד, אפור)
+  for choosing. One blank row shows when a task has no tags yet.
 - **Description editor (modal):** two toolbar buttons (Bold, bullet list)
   on the secondary-button surface, above a contenteditable box styled like
   every other input. Two commands only, never more; pasted text arrives

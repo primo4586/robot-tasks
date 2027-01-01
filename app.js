@@ -1347,12 +1347,13 @@ function renderModalTags() {
         const field = document.createElement('span');
         field.className = 'tag-color-field';
 
-        const dot = document.createElement('span');
-        dot.className = 'tag-color-dot tag-color-' + tag.color;
-        dot.setAttribute('aria-hidden', 'true');
+        const colorLabel = document.createElement('span');
+        colorLabel.className = 'tag-color-label';
+        colorLabel.textContent = 'צבע:';
 
+        const selectedColor = TAG_COLORS.includes(tag.color) ? tag.color : DEFAULT_TAG_COLOR;
         const select = document.createElement('select');
-        select.className = 'tag-color-select';
+        select.className = 'tag-color-select tag-color-' + selectedColor;
         select.setAttribute('aria-label', 'צבע התגית');
         TAG_COLORS.forEach(color => {
             const option = document.createElement('option');
@@ -1360,13 +1361,13 @@ function renderModalTags() {
             option.textContent = TAG_COLOR_LABELS[color];
             select.appendChild(option);
         });
-        select.value = TAG_COLORS.includes(tag.color) ? tag.color : DEFAULT_TAG_COLOR;
+        select.value = selectedColor;
         select.addEventListener('change', () => {
             tag.color = select.value;
-            dot.className = 'tag-color-dot tag-color-' + tag.color;
+            select.className = 'tag-color-select tag-color-' + tag.color;
         });
 
-        field.appendChild(dot);
+        field.appendChild(colorLabel);
         field.appendChild(select);
 
         const del = document.createElement('button');

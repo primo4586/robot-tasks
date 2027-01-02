@@ -1,16 +1,16 @@
 # CONTEXT.md — living context
 
-Last updated: 2027-01-01.
+Last updated: 2027-01-02.
 
 This file is the app's shared memory: what exists now, how it is wired, and
 why the decisions were made. Read it before changing anything; update it in
 the same push as any change to architecture, behavior, or decisions. Rules
 for keeping it honest are at the bottom.
 
-## Current state (2027-01-01)
+## Current state (2027-01-02)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=44` on every served asset, matching `SW_VERSION = 44`
+- Asset version: `v=45` on every served asset, matching `SW_VERSION = 45`
   in `sw.js`.
 - Tests: 58 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -161,6 +161,10 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
+- **2027-01-02 - Submit tasks with Enter from the title.** Pressing Enter
+  while typing a task title submits the form for quick task creation; editing
+  an existing task saves it. Other form inputs keep their Enter navigation.
+  Assets bumped to `v=45`.
 - **2027-01-01 - Make shared label edits public.** Any user can rename or
   recolor catalog labels, even after an admin is configured. The backend
   migrates matching copied tag metadata on public and admin-only tasks;

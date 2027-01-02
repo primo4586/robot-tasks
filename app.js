@@ -1556,6 +1556,11 @@ labelPickerModal.addEventListener('keydown', e => {
 form.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (!(e.target instanceof HTMLInputElement)) return;
+    if (e.target.id === 'task-title') {
+        e.preventDefault();
+        form.requestSubmit();
+        return;
+    }
     const fields = [...form.querySelectorAll('input, [contenteditable="true"]')]
         .filter(el => el.getClientRects().length > 0);
     const next = fields[fields.indexOf(e.target) + 1];

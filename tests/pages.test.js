@@ -82,10 +82,14 @@ test('app.js paints the cached board before the first remote fetch', () => {
     assert.ok(cacheAt < syncAt, 'init must paint from cache before awaiting the network');
 });
 
-test('Enter in a task form input advances instead of submitting', () => {
+test('Enter in the task title submits while other task inputs keep advancing', () => {
     const app = read('app.js');
-    const handler = app.slice(app.indexOf("form.addEventListener('keydown'"));
-    assert.match(handler, /preventDefault\(\);[\s\S]*?\.focus\(\);/);
+    const handler = app.slice(
+        app.indexOf("form.addEventListener('keydown'"),
+        app.indexOf("form.addEventListener('submit'")
+    );
+    assert.match(handler, /e\.target\.id === 'task-title'[\s\S]*?form\.requestSubmit\(\)/);
+    assert.match(handler, /const next =[\s\S]*?if \(next\) next\.focus\(\)/);
 });
 
 test('service worker shell is complete and matches the page asset version', () => {

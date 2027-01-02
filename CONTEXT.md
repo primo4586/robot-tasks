@@ -10,7 +10,7 @@ for keeping it honest are at the bottom.
 ## Current state (2027-01-02)
 
 - Live board: 7 subteams, 9 tasks (4 done, 1 with a deadline).
-- Asset version: `v=45` on every served asset, matching `SW_VERSION = 45`
+- Asset version: `v=46` on every served asset, matching `SW_VERSION = 46`
   in `sw.js`.
 - Tests: 58 passing locally (`node --test`); CI runs on pushes and pull requests.
 - Backend: configured. `API_URL` in `shared.js` points at the team's Apps
@@ -161,10 +161,10 @@ the server subscription and always requests local unsubscribe.
 
 ## Decision log (newest first)
 
-- **2027-01-02 - Submit tasks with Enter from the title.** Pressing Enter
-  while typing a task title submits the form for quick task creation; editing
-  an existing task saves it. Other form inputs keep their Enter navigation.
-  Assets bumped to `v=45`.
+- **2027-01-02 - Add subtasks with Enter.** Pressing Enter in a subtask text
+  field inserts a new subtask immediately after it and focuses the new row.
+  Composition input remains uninterrupted; task title Enter keeps the prior
+  form navigation. Assets bumped to `v=46`.
 - **2027-01-01 - Make shared label edits public.** Any user can rename or
   recolor catalog labels, even after an admin is configured. The backend
   migrates matching copied tag metadata on public and admin-only tasks;

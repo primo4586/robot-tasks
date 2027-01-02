@@ -1320,6 +1320,14 @@ function renderModalSubtasks() {
         input.placeholder = 'תת-משימה';
         input.value = sub.text;
         input.addEventListener('input', () => { sub.text = input.value; });
+        input.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            e.stopPropagation();
+            modalSubtasks.splice(i + 1, 0, { done: false, text: '', assignee: '' });
+            renderModalSubtasks();
+            document.querySelectorAll('#subtask-rows input[type="text"]')[i + 1].focus();
+        });
 
         const assignee = document.createElement('select');
         assignee.className = 'subtask-assignee';
@@ -1556,11 +1564,6 @@ labelPickerModal.addEventListener('keydown', e => {
 form.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (!(e.target instanceof HTMLInputElement)) return;
-    if (e.target.id === 'task-title') {
-        e.preventDefault();
-        form.requestSubmit();
-        return;
-    }
     const fields = [...form.querySelectorAll('input, [contenteditable="true"]')]
         .filter(el => el.getClientRects().length > 0);
     const next = fields[fields.indexOf(e.target) + 1];

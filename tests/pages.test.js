@@ -82,14 +82,12 @@ test('app.js paints the cached board before the first remote fetch', () => {
     assert.ok(cacheAt < syncAt, 'init must paint from cache before awaiting the network');
 });
 
-test('Enter in the task title submits while other task inputs keep advancing', () => {
+test('Enter in a subtask field adds and focuses the next subtask', () => {
     const app = read('app.js');
-    const handler = app.slice(
-        app.indexOf("form.addEventListener('keydown'"),
-        app.indexOf("form.addEventListener('submit'")
-    );
-    assert.match(handler, /e\.target\.id === 'task-title'[\s\S]*?form\.requestSubmit\(\)/);
-    assert.match(handler, /const next =[\s\S]*?if \(next\) next\.focus\(\)/);
+    const handler = app.slice(app.indexOf("input.addEventListener('keydown'"));
+    assert.match(handler, /modalSubtasks\.splice\(i \+ 1, 0, \{ done: false, text: '', assignee: '' \}\)/);
+    assert.match(handler, /e\.stopPropagation\(\)/);
+    assert.match(handler, /document\.querySelectorAll\('#subtask-rows input\[type="text"\]'\)\[i \+ 1\]\.focus\(\)/);
 });
 
 test('service worker shell is complete and matches the page asset version', () => {
